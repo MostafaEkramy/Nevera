@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Loader2, UserCheck, X, ShieldCheck } from 'lucide-react';
+import { Loader2, UserCheck, X, ShieldCheck, Info } from 'lucide-react';
 import {
   subscribeToConsultation,
   cancelConsultationRequest,
-  attemptQueueAllocation,
+  attemptQueueAllocationWithStatus,
+  type QueueAllocationResult,
 } from '@/services/consultations';
 import type { Consultation } from '@/types';
 import Button from '@/components/ui/Button';
@@ -22,6 +23,7 @@ export const ConsultationQueue: React.FC<ConsultationQueueProps> = ({
 }) => {
   const { t } = useTranslation();
   const [consultation, setConsultation] = useState<Consultation | null>(null);
+  const [queueInfo, setQueueInfo] = useState<QueueAllocationResult | null>(null);
   const [waitTimer, setWaitTimer] = useState(0);
   const connectedRef = useRef(false);
   const onConnectedRef = useRef(onConnected);
@@ -47,15 +49,20 @@ export const ConsultationQueue: React.FC<ConsultationQueueProps> = ({
     return () => unsubscribe();
   }, [consultationId]);
 
-  // Periodically retry queue matching while waiting in case a pharmacist becomes available
+  // Periodically check queue and report exact real-time status while waiting
   useEffect(() => {
     if (!consultationId) return;
     const status = consultation?.status || 'waiting';
     if (status !== 'waiting') return;
 
-    const retryInterval = setInterval(() => {
-      attemptQueueAllocation(consultationId).catch(() => {});
-    }, 3500);
+    const runCheck = () => {
+      attemptQueueAllocationWithStatus(consultationId)
+        .then((res) => setQueueInfo(res))
+        .catch(() => {});
+    };
+
+    runCheck();
+    const retryInterval = setInterval(runCheck, 3500);
 
     return () => clearInterval(retryInterval);
   }, [consultationId, consultation?.status]);
@@ -70,11 +77,13 @@ export const ConsultationQueue: React.FC<ConsultationQueueProps> = ({
   };
 
   const isRinging = consultation?.status === 'ringing';
+  const isNoApproved = queueInfo?.reason === 'no_approved';
+  const isNoneAvailable = queueInfo?.reason === 'none_available';
   const isNoPharmacists = waitTimer > 45 && consultation?.status === 'waiting';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/75 backdrop-blur-md animate-fade-in">
-      <div className="relative w-full max-w-md rounded-3xl bg-[var(--bg-surface)] border border-burgundy-primary/30 p-8 shadow-2xl flex flex-col items-center text-center animate-scale-in">
+      <div className="relative w-full max-w-md rounded-3xl bg-[var(--bg-surface)] border border-burgundy-primary/30 p-6 sm:p-8 shadow-2xl flex flex-col items-center text-center animate-scale-in">
         {/* Cancel button */}
         <button
           onClick={handleCancel}
@@ -100,18 +109,31 @@ export const ConsultationQueue: React.FC<ConsultationQueueProps> = ({
         <h3 className="font-serif text-xl font-bold text-[var(--text-primary)] mb-2">
           {isRinging
             ? t('consultation.queue.found')
-            : isNoPharmacists
+            : isNoApproved || isNoneAvailable || isNoPharmacists
             ? t('consultation.queue.noPharmacists')
             : t('consultation.queue.searching')}
         </h3>
 
-        <p className="text-xs text-[var(--text-muted)] mb-6 max-w-xs leading-relaxed">
+        <p className="text-xs text-[var(--text-muted)] mb-5 max-w-xs leading-relaxed">
           {isRinging
-            ? `${t('consultation.queue.connecting')} (${consultation?.pharmacistName})`
-            : isNoPharmacists
-            ? 'Our licensed pharmacists are currently assisting other clients. We are still searching — you can remain in the queue or try again shortly.'
+            ? `${t('consultation.queue.connecting')} (${consultation?.pharmacistName}) — بانتظار قبول الصيدلي للمكالمة...`
+            : isNoApproved
+            ? 'لا يوجد صيدلي معتمد (Approved) حالياً في النظام. يجب موافقة الأدمن على حساب الصيدلي من لوحة التحكم أولاً.'
+            : isNoneAvailable
+            ? `يوجد ${queueInfo.approvedCount} صيدلي معتمد، ولكن حالتهم الآن Offline أو Busy. بمجرد تفعيل الصيدلي لحالة Available في لوحته ستصله المكالمة فوراً.`
             : t('consultation.queue.estimatedWait') + `: ~${Math.max(1, Math.ceil((60 - Math.min(waitTimer, 59)) / 10))} min`}
         </p>
+
+        {/* Diagnostic info pill when waiting */}
+        {!isRinging && queueInfo && (
+          <div className="w-full p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 flex items-center justify-between text-[11px] text-amber-800 dark:text-amber-200 mb-4">
+            <span className="flex items-center gap-1.5 font-medium">
+              <Info className="w-3.5 h-3.5 shrink-0" />
+              <span>Approved: {queueInfo.approvedCount} | Available: {queueInfo.availableCount}</span>
+            </span>
+            <span className="font-mono">{waitTimer}s</span>
+          </div>
+        )}
 
         {/* Safety & Protocol Banner */}
         <div className="w-full p-3.5 rounded-xl bg-burgundy-primary/5 border border-burgundy-primary/10 flex items-center gap-3 text-start mb-6 text-xs text-[var(--text-secondary)]">

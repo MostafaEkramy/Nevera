@@ -8,12 +8,19 @@ import {
   ClipboardList,
   AlertCircle,
   PhoneCall,
+  Phone,
+  PhoneOff,
+  User,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   setPharmacistAvailability,
   subscribeToPharmacistProfile,
+  subscribeToPharmacistIncoming,
+  subscribeToWaitingQueue,
   tryClaimWaitingConsultation,
+  acceptConsultation,
+  rejectConsultation,
   getConsultationHistory,
 } from '@/services/consultations';
 import type { PharmacistAvailability, Consultation } from '@/types';
@@ -30,13 +37,15 @@ export const PharmacistDashboard: React.FC = () => {
   const [availability, setAvailability] = useState<PharmacistAvailability>(
     pharmacistProfile?.availability || 'offline'
   );
+  const [ringingCall, setRingingCall] = useState<Consultation | null>(null);
+  const [waitingQueue, setWaitingQueue] = useState<Consultation[]>([]);
   const [consultations, setConsultations] = useState<Consultation[]>([]);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (!user) return;
 
-    // Sync REAL availability from Firestore instead of assuming 'available'
+    // Sync REAL availability from Firestore
     const unsubscribeProfile = subscribeToPharmacistProfile(user.uid, (prof) => {
       if (prof?.availability) {
         setAvailability(prof.availability);
@@ -45,10 +54,18 @@ export const PharmacistDashboard: React.FC = () => {
       }
     });
 
+    // Listen to ringing call for this pharmacist AND waiting queue
+    const unsubIncoming = subscribeToPharmacistIncoming(user.uid, setRingingCall);
+    const unsubWaiting = subscribeToWaitingQueue(setWaitingQueue);
+
     // Fetch history
     getConsultationHistory(user.uid, 'pharmacist').then(setConsultations);
 
-    return () => unsubscribeProfile();
+    return () => {
+      unsubscribeProfile();
+      unsubIncoming();
+      unsubWaiting();
+    };
   }, [user]);
 
   const handleAvailabilityChange = async (newStatus: PharmacistAvailability) => {
@@ -70,14 +87,41 @@ export const PharmacistDashboard: React.FC = () => {
     }
   };
 
+  const handleAccept = async (consultationId: string) => {
+    if (!user) return;
+    try {
+      const displayName = userProfile?.displayName || user.displayName || 'Licensed Pharmacist';
+      await acceptConsultation(consultationId, user.uid, displayName);
+      navigate('/pharmacist/consultation', { state: { consultationId } });
+    } catch (e) {
+      console.error('Accept call error:', e);
+      toast.error('Failed to accept consultation');
+    }
+  };
+
+  const handleReject = async (consultationId: string) => {
+    if (!user) return;
+    try {
+      await rejectConsultation(consultationId, user.uid);
+      toast('Call passed to queue');
+    } catch (e) {
+      console.error('Reject call error:', e);
+    }
+  };
+
   const todayCount = consultations.filter((c) => {
     const today = new Date().toDateString();
     return new Date(c.startedAt).toDateString() === today;
   }).length;
 
+  const liveCalls = [
+    ...(ringingCall ? [ringingCall] : []),
+    ...waitingQueue.filter((w) => w.id !== ringingCall?.id),
+  ];
+
   return (
     <div className="flex flex-col gap-8 text-start">
-      {/* Offline Warning Banner so pharmacist always knows why calls wouldn't arrive */}
+      {/* Offline Warning Banner */}
       {availability !== 'available' && (
         <div className="rounded-2xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
@@ -102,6 +146,65 @@ export const PharmacistDashboard: React.FC = () => {
           >
             تفعيل متاح الآن / Go Available
           </Button>
+        </div>
+      )}
+
+      {/* Live Incoming / Waiting Calls Queue Section */}
+      {liveCalls.length > 0 && (
+        <div className="rounded-3xl border-2 border-emerald-500/60 bg-emerald-50/70 dark:bg-emerald-950/30 p-5 sm:p-6 shadow-md flex flex-col gap-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-300">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping" />
+              <h3 className="font-serif text-lg font-bold">
+                مكالمات واردة وطابور الانتظار ({liveCalls.length})
+              </h3>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-3">
+            {liveCalls.map((call) => (
+              <div
+                key={call.id}
+                className="rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-burgundy-primary text-white flex items-center justify-center shrink-0">
+                    <User className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <p className="font-serif text-sm font-bold text-[var(--text-primary)]">
+                      {call.customerName || 'Client Consultation'}
+                    </p>
+                    <p className="text-xs text-[var(--text-muted)]">
+                      {call.status === 'ringing' ? 'Ringing for you now...' : 'Waiting in queue'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {call.status === 'ringing' && (
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      icon={PhoneOff}
+                      onClick={() => handleReject(call.id)}
+                    >
+                      {t('pharmacist.consultation.reject')}
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    icon={Phone}
+                    onClick={() => handleAccept(call.id)}
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                  >
+                    {t('pharmacist.consultation.accept')}
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 

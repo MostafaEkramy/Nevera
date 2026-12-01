@@ -127,7 +127,9 @@ export const PharmacistIncomingCallListener: React.FC = () => {
     async (consultationId: string) => {
       if (!user) return;
       try {
-        await acceptConsultation(consultationId, user.uid);
+        const pharmacistName =
+          userProfile?.displayName || user.displayName || 'Licensed Pharmacist';
+        await acceptConsultation(consultationId, user.uid, pharmacistName);
         setIncomingCall(null);
         navigate('/pharmacist/consultation', { state: { consultationId } });
       } catch (e) {
@@ -135,7 +137,7 @@ export const PharmacistIncomingCallListener: React.FC = () => {
         toast.error('Failed to accept consultation call');
       }
     },
-    [user, navigate]
+    [user, userProfile?.displayName, navigate]
   );
 
   const handleRejectCall = useCallback(

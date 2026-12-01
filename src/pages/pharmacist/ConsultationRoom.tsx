@@ -7,11 +7,18 @@ import {
   Sparkles,
   Plus,
   ClipboardList,
+  Phone,
+  PhoneOff,
+  User,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   addConsultationNotes,
   subscribeToConsultation,
+  subscribeToPharmacistIncoming,
+  subscribeToWaitingQueue,
+  acceptConsultation,
+  rejectConsultation,
 } from '@/services/consultations';
 import { getProducts } from '@/services/products';
 import type { Consultation, CustomerProfile, Product } from '@/types';
@@ -26,13 +33,15 @@ export const ConsultationRoom: React.FC = () => {
   const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, userProfile } = useAuth();
 
   const initialConsultationId = (location.state as { consultationId?: string })?.consultationId;
   const [resolvedConsultationId, setResolvedConsultationId] = useState<string | undefined>(
     initialConsultationId
   );
   const [activeConsultation, setActiveConsultation] = useState<Consultation | null>(null);
+  const [ringingCall, setRingingCall] = useState<Consultation | null>(null);
+  const [waitingQueue, setWaitingQueue] = useState<Consultation[]>([]);
   const [customerProfile, setCustomerProfile] = useState<CustomerProfile | null>(null);
   const [storeProducts, setStoreProducts] = useState<Product[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
@@ -42,21 +51,27 @@ export const ConsultationRoom: React.FC = () => {
     if (initialConsultationId) {
       setResolvedConsultationId(initialConsultationId);
     } else if (user) {
-      // Recover active inCall consultation if pharmacist navigated or refreshed directly
-      const activeQ = query(
-        collection(db, 'consultations'),
-        where('pharmacistId', '==', user.uid),
-        where('status', '==', 'inCall')
-      );
-      getDocs(activeQ)
+      // Single-field query to recover active consultation without composite index
+      getDocs(query(collection(db, 'consultations'), where('pharmacistId', '==', user.uid)))
         .then((snap) => {
-          if (!snap.empty) {
-            setResolvedConsultationId(snap.docs[0].id);
+          const activeDoc = snap.docs.find((d) => d.data().status === 'inCall');
+          if (activeDoc) {
+            setResolvedConsultationId(activeDoc.id);
           }
         })
         .catch(() => {});
     }
   }, [initialConsultationId, user]);
+
+  useEffect(() => {
+    if (!user) return;
+    const unsubIncoming = subscribeToPharmacistIncoming(user.uid, setRingingCall);
+    const unsubWaiting = subscribeToWaitingQueue(setWaitingQueue);
+    return () => {
+      unsubIncoming();
+      unsubWaiting();
+    };
+  }, [user]);
 
   useEffect(() => {
     getProducts({ pageSize: 20 }).then((res) => setStoreProducts(res.products));
@@ -86,6 +101,28 @@ export const ConsultationRoom: React.FC = () => {
       .catch(() => setCustomerProfile(null));
   }, [activeConsultation?.customerId]);
 
+  const handleAcceptCall = async (consultationId: string) => {
+    if (!user) return;
+    try {
+      const displayName = userProfile?.displayName || user.displayName || 'Licensed Pharmacist';
+      await acceptConsultation(consultationId, user.uid, displayName);
+      setResolvedConsultationId(consultationId);
+    } catch (e) {
+      console.error('Error accepting consultation:', e);
+      toast.error(t('common.errorMessage'));
+    }
+  };
+
+  const handleRejectCall = async (consultationId: string) => {
+    if (!user) return;
+    try {
+      await rejectConsultation(consultationId, user.uid);
+      toast('Call passed to queue');
+    } catch (e) {
+      console.error('Error rejecting consultation:', e);
+    }
+  };
+
   const handleSaveNotes = async (notes: string) => {
     if (!activeConsultation) {
       toast.success(t('pharmacist.consultation.savedNotes'));
@@ -110,6 +147,11 @@ export const ConsultationRoom: React.FC = () => {
     p.name.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
+  const liveCalls = [
+    ...(ringingCall ? [ringingCall] : []),
+    ...waitingQueue.filter((w) => w.id !== ringingCall?.id),
+  ];
+
   return (
     <div className="flex flex-col gap-8 text-start">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[var(--border-subtle)]">
@@ -131,11 +173,64 @@ export const ConsultationRoom: React.FC = () => {
         </Button>
       </div>
 
+      {/* Live Incoming / Waiting Queue Inside Room */}
+      {(!activeConsultation || activeConsultation.status !== 'inCall') && liveCalls.length > 0 && (
+        <div className="rounded-3xl border-2 border-emerald-500/60 bg-emerald-50/70 dark:bg-emerald-950/30 p-5 shadow-md flex flex-col gap-3">
+          <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-300">
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping" />
+            <h3 className="font-serif text-base font-bold">
+              طلبات استشارة حالية ({liveCalls.length})
+            </h3>
+          </div>
+          {liveCalls.map((call) => (
+            <div
+              key={call.id}
+              className="rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-full bg-burgundy-primary text-white flex items-center justify-center shrink-0">
+                  <User className="w-4 h-4" />
+                </div>
+                <div>
+                  <p className="font-serif text-sm font-bold text-[var(--text-primary)]">
+                    {call.customerName || 'Client Consultation'}
+                  </p>
+                  <p className="text-xs text-[var(--text-muted)]">
+                    {call.status === 'ringing' ? 'Ringing for you...' : 'Waiting in queue'}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                {call.status === 'ringing' && (
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    icon={PhoneOff}
+                    onClick={() => handleRejectCall(call.id)}
+                  >
+                    {t('pharmacist.consultation.reject')}
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  variant="primary"
+                  icon={Phone}
+                  onClick={() => handleAcceptCall(call.id)}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                >
+                  {t('pharmacist.consultation.accept')}
+                </Button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Main Consultation Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Left Column: 3D Avatar Preview or Call Session */}
         <div className="lg:col-span-2 flex flex-col gap-6">
-          <div className="w-full aspect-[16/10] min-h-[380px] rounded-3xl overflow-hidden shadow-xl border border-[var(--border-subtle)]">
+          <div className="w-full aspect-[16/10] min-h-[280px] sm:min-h-[380px] rounded-3xl overflow-hidden shadow-xl border border-[var(--border-subtle)]">
             <PharmacistAvatar
               audioLevel={0.04}
               pharmacistName={user?.displayName || 'Clinical Pharmacist Avatar'}

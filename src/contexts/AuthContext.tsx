@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc, onSnapshot } from 'firebase/firestore';
 import { auth, db } from '@/services/firebase';
 import {
   registerUser as apiRegister,
@@ -125,6 +125,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => unsubscribe();
   }, []);
 
+  // Live-sync pharmacist profile so admin approvals & availability update immediately without refresh
+  useEffect(() => {
+    if (!user || userProfile?.role !== 'pharmacist') return;
+
+    const unsubscribe = onSnapshot(doc(db, 'pharmacistProfiles', user.uid), (snap) => {
+      if (snap.exists()) {
+        setPharmacistProfile(snap.data() as PharmacistProfile);
+      }
+    });
+
+    return () => unsubscribe();
+  }, [user, userProfile?.role]);
+
   const refreshProfile = async () => {
     if (user) {
       await fetchProfiles(user.uid);
@@ -150,6 +163,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   ) => {
     const res = await apiRegister(email, pw, displayName, role, extraData);
+    await fetchProfiles(res.uid);
     setUserProfile(res);
     return res;
   };

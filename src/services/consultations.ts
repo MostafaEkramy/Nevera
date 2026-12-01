@@ -25,15 +25,21 @@ import type {
 /**
  * SMART QUEUE & CONSULTATION SERVICE
  *
- * Prototype Matchmaking Architecture:
- * In this zero-cost Firebase Spark tier implementation without Cloud Functions,
- * queue matchmaking is coordinated using Firestore transactions and document states.
+ * Uses single-field Firestore queries + in-memory filtering to guarantee
+ * zero composite index failures on Spark/client-only deployments.
  *
  * Security & Scalability Note:
  * For production commercial deployment, atomic allocation should be managed
- * via a trusted backend or Firebase Cloud Functions to prevent malicious clients
- * from altering assignment timestamps or availability fields.
+ * via a trusted backend or Firebase Cloud Functions.
  */
+
+export interface QueueAllocationResult {
+  assigned: boolean;
+  reason?: 'no_approved' | 'none_available' | 'already_assigned' | 'error';
+  approvedCount: number;
+  availableCount: number;
+  pharmacistName?: string;
+}
 
 export async function requestConsultation(
   customerId: string,
@@ -64,23 +70,32 @@ export async function requestConsultation(
   });
 
   // Attempt smart allocation immediately
-  await attemptQueueAllocation(consultRef.id);
+  await attemptQueueAllocationWithStatus(consultRef.id);
 
   return consultRef.id;
 }
 
-export async function attemptQueueAllocation(
+export async function attemptQueueAllocationWithStatus(
   consultationId: string,
   extraExcludedIds: string[] = []
-): Promise<boolean> {
+): Promise<QueueAllocationResult> {
   try {
     const consultRef = doc(db, 'consultations', consultationId);
     const consultSnap = await getDoc(consultRef);
-    if (!consultSnap.exists()) return false;
+    if (!consultSnap.exists()) {
+      return { assigned: false, reason: 'error', approvedCount: 0, availableCount: 0 };
+    }
 
     const consultData = consultSnap.data() as Consultation;
     if (consultData.status !== 'waiting') {
-      return consultData.status === 'ringing' || consultData.status === 'inCall';
+      const isActive = consultData.status === 'ringing' || consultData.status === 'inCall';
+      return {
+        assigned: isActive,
+        reason: 'already_assigned',
+        approvedCount: isActive ? 1 : 0,
+        availableCount: isActive ? 1 : 0,
+        pharmacistName: consultData.pharmacistName,
+      };
     }
 
     const excluded = new Set<string>([
@@ -88,17 +103,30 @@ export async function attemptQueueAllocation(
       ...extraExcludedIds,
     ]);
 
-    // 1. Find approved pharmacists who are currently available
+    // Single-field query (no composite index required)
     const q = query(
       collection(db, 'pharmacistProfiles'),
-      where('status', '==', 'approved'),
-      where('availability', '==', 'available')
+      where('status', '==', 'approved')
     );
     const snap = await getDocs(q);
+    const approvedCount = snap.size;
 
-    const eligibleDocs = snap.docs.filter((d) => !excluded.has(d.id));
+    if (approvedCount === 0) {
+      return { assigned: false, reason: 'no_approved', approvedCount: 0, availableCount: 0 };
+    }
+
+    const availableDocs = snap.docs.filter(
+      (d) => (d.data() as PharmacistProfile).availability === 'available'
+    );
+    const eligibleDocs = availableDocs.filter((d) => !excluded.has(d.id));
+
     if (eligibleDocs.length === 0) {
-      return false; // No eligible pharmacist currently available
+      return {
+        assigned: false,
+        reason: 'none_available',
+        approvedCount,
+        availableCount: availableDocs.length,
+      };
     }
 
     const selectedDoc = eligibleDocs[0];
@@ -117,7 +145,7 @@ export async function attemptQueueAllocation(
 
     const pharmRef = doc(db, 'pharmacistProfiles', pharmacistId);
 
-    // 2. Atomically lock pharmacist and assign consultation via Firestore transaction
+    // Atomically lock pharmacist and assign consultation via Firestore transaction
     try {
       const allocated = await runTransaction(db, async (tx) => {
         const freshConsult = await tx.get(consultRef);
@@ -144,10 +172,16 @@ export async function attemptQueueAllocation(
 
         return true;
       });
-      return allocated;
+
+      return {
+        assigned: allocated,
+        reason: allocated ? undefined : 'none_available',
+        approvedCount,
+        availableCount: availableDocs.length,
+        pharmacistName: allocated ? pharmacistName : undefined,
+      };
     } catch (txErr) {
-      // Fallback if strict rules disallow customer updating pharmacistProfiles directly:
-      // still update own consultation doc so the pharmacist receives the ringing call
+      // Fallback if strict rules disallow customer updating pharmacistProfiles directly
       console.warn('Transaction fallback (customer updating consultation only):', txErr);
       await updateDoc(consultRef, {
         pharmacistId,
@@ -155,38 +189,60 @@ export async function attemptQueueAllocation(
         status: 'ringing',
         updatedAt: serverTimestamp(),
       });
-      return true;
+      return {
+        assigned: true,
+        approvedCount,
+        availableCount: availableDocs.length,
+        pharmacistName,
+      };
     }
   } catch (err) {
     console.error('Queue allocation error:', err);
-    return false;
+    return { assigned: false, reason: 'error', approvedCount: 0, availableCount: 0 };
   }
+}
+
+export async function attemptQueueAllocation(
+  consultationId: string,
+  extraExcludedIds: string[] = []
+): Promise<boolean> {
+  const res = await attemptQueueAllocationWithStatus(consultationId, extraExcludedIds);
+  return res.assigned;
 }
 
 /**
  * Called by an available approved pharmacist to claim the oldest waiting consultation in the queue.
+ * Uses single-field queries only to avoid composite index errors.
  */
 export async function tryClaimWaitingConsultation(
   pharmacistId: string,
   pharmacistName: string
 ): Promise<string | null> {
   try {
-    // Check pharmacist doesn't already have an active/ringing consultation
-    const activeQ = query(
-      collection(db, 'consultations'),
-      where('pharmacistId', '==', pharmacistId),
-      where('status', 'in', ['ringing', 'inCall', 'accepted'])
+    // Check if pharmacist currently has an active consultation (single-field query)
+    const myConsultsSnap = await getDocs(
+      query(collection(db, 'consultations'), where('pharmacistId', '==', pharmacistId))
     );
-    const activeSnap = await getDocs(activeQ);
-    if (!activeSnap.empty) {
+
+    const nowMs = Date.now();
+    const hasActiveCall = myConsultsSnap.docs.some((d) => {
+      const c = d.data() as Consultation;
+      if (c.status === 'inCall' || c.status === 'accepted') return true;
+      if (c.status === 'ringing') {
+        const startedMs = new Date(c.startedAt).getTime();
+        // Only treat ringing as active if less than 2 minutes old (ignore stale abandoned calls)
+        return !isNaN(startedMs) && nowMs - startedMs < 120_000;
+      }
+      return false;
+    });
+
+    if (hasActiveCall) {
       return null;
     }
 
-    const waitingQ = query(
-      collection(db, 'consultations'),
-      where('status', '==', 'waiting')
+    const waitingSnap = await getDocs(
+      query(collection(db, 'consultations'), where('status', '==', 'waiting'))
     );
-    const waitingSnap = await getDocs(waitingQ);
     if (waitingSnap.empty) return null;
 
     // Fair FIFO queue: oldest waiting consultation first, skipping ones this pharmacist rejected
@@ -234,14 +290,23 @@ export async function tryClaimWaitingConsultation(
 
 export async function acceptConsultation(
   consultationId: string,
-  pharmacistId?: string
+  pharmacistId?: string,
+  pharmacistName?: string
 ): Promise<void> {
   const consultRef = doc(db, 'consultations', consultationId);
-  await updateDoc(consultRef, {
+  const updateData: Record<string, unknown> = {
     status: 'inCall',
     startedAt: new Date().toISOString(),
     updatedAt: serverTimestamp(),
-  });
+  };
+  if (pharmacistId) {
+    updateData.pharmacistId = pharmacistId;
+  }
+  if (pharmacistName) {
+    updateData.pharmacistName = pharmacistName;
+  }
+
+  await updateDoc(consultRef, updateData);
 
   if (pharmacistId) {
     try {
@@ -355,30 +420,43 @@ export function subscribeToConsultation(
   consultationId: string,
   onUpdate: (consultation: Consultation) => void
 ): Unsubscribe {
-  return onSnapshot(doc(db, 'consultations', consultationId), (snap) => {
-    if (snap.exists()) {
-      onUpdate({ id: snap.id, ...(snap.data() as Omit<Consultation, 'id'>) });
+  return onSnapshot(
+    doc(db, 'consultations', consultationId),
+    (snap) => {
+      if (snap.exists()) {
+        onUpdate({ id: snap.id, ...(snap.data() as Omit<Consultation, 'id'>) });
+      }
+    },
+    (err) => {
+      console.error('Consultation subscription error:', err);
     }
-  });
+  );
 }
 
 export function subscribeToPharmacistIncoming(
   pharmacistId: string,
   onIncoming: (consultation: Consultation | null) => void
 ): Unsubscribe {
+  // Single-field query so no composite index is ever required
   const q = query(
     collection(db, 'consultations'),
-    where('pharmacistId', '==', pharmacistId),
     where('status', '==', 'ringing')
   );
-  return onSnapshot(q, (snap) => {
-    if (!snap.empty) {
-      const docData = snap.docs[0];
-      onIncoming({ id: docData.id, ...(docData.data() as Omit<Consultation, 'id'>) });
-    } else {
+  return onSnapshot(
+    q,
+    (snap) => {
+      const matching = snap.docs
+        .map((d) => ({ id: d.id, ...(d.data() as Omit<Consultation, 'id'>) }))
+        .filter((c) => c.pharmacistId === pharmacistId)
+        .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime());
+
+      onIncoming(matching.length > 0 ? matching[0] : null);
+    },
+    (err) => {
+      console.error('Pharmacist incoming call listener error:', err);
       onIncoming(null);
     }
-  });
+  );
 }
 
 export function subscribeToWaitingQueue(
@@ -388,25 +466,37 @@ export function subscribeToWaitingQueue(
     collection(db, 'consultations'),
     where('status', '==', 'waiting')
   );
-  return onSnapshot(q, (snap) => {
-    const list = snap.docs
-      .map((d) => ({ id: d.id, ...(d.data() as Omit<Consultation, 'id'>) }))
-      .sort((a, b) => new Date(a.startedAt).getTime() - new Date(b.startedAt).getTime());
-    onUpdate(list);
-  });
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => ({ id: d.id, ...(d.data() as Omit<Consultation, 'id'>) }))
+        .sort((a, b) => new Date(a.startedAt).getTime() - new Date(b.startedAt).getTime());
+      onUpdate(list);
+    },
+    (err) => {
+      console.error('Waiting queue subscription error:', err);
+    }
+  );
 }
 
 export function subscribeToPharmacistProfile(
   pharmacistId: string,
   onUpdate: (profile: PharmacistProfile | null) => void
 ): Unsubscribe {
-  return onSnapshot(doc(db, 'pharmacistProfiles', pharmacistId), (snap) => {
-    if (snap.exists()) {
-      onUpdate(snap.data() as PharmacistProfile);
-    } else {
-      onUpdate(null);
+  return onSnapshot(
+    doc(db, 'pharmacistProfiles', pharmacistId),
+    (snap) => {
+      if (snap.exists()) {
+        onUpdate(snap.data() as PharmacistProfile);
+      } else {
+        onUpdate(null);
+      }
+    },
+    (err) => {
+      console.error('Pharmacist profile subscription error:', err);
     }
-  });
+  );
 }
 
 export async function setPharmacistAvailability(
