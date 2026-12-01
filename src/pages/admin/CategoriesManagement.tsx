@@ -5,6 +5,7 @@ import { getCategories, createCategory, updateCategory, deleteCategory } from '@
 import type { Category } from '@/types';
 import Button from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import Input from '@/components/ui/Input';
 import toast from 'react-hot-toast';
 
@@ -13,6 +14,8 @@ export const CategoriesManagement: React.FC = () => {
   const [categories, setCategories] = useState<Category[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const [name, setName] = useState('');
   const [nameAr, setNameAr] = useState('');
@@ -71,14 +74,22 @@ export const CategoriesManagement: React.FC = () => {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!window.confirm(t('admin.categories.confirmDelete'))) return;
+  const handleDelete = (id: string) => {
+    setDeleteTargetId(id);
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTargetId) return;
+    setDeleting(true);
     try {
-      await deleteCategory(id);
+      await deleteCategory(deleteTargetId);
       toast.success(t('toast.categoryDeleted'));
+      setDeleteTargetId(null);
       loadData();
     } catch {
       toast.error(t('common.errorMessage'));
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -173,6 +184,16 @@ export const CategoriesManagement: React.FC = () => {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        isOpen={Boolean(deleteTargetId)}
+        onClose={() => setDeleteTargetId(null)}
+        onConfirm={confirmDelete}
+        title={t('common.delete')}
+        message={t('admin.categories.confirmDelete')}
+        confirmLabel={t('common.delete')}
+        loading={deleting}
+      />
     </div>
   );
 };

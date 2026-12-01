@@ -14,6 +14,7 @@ import { formatPrice } from '@/utils/helpers';
 import { useLanguage } from '@/contexts/LanguageContext';
 import Button from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import Input from '@/components/ui/Input';
 import toast from 'react-hot-toast';
 
@@ -28,6 +29,8 @@ export const ProductsManagement: React.FC = () => {
 
   // Create/Edit Modal
   const [modalOpen, setModalOpen] = useState(false);
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
 
   // Form State
@@ -127,14 +130,22 @@ export const ProductsManagement: React.FC = () => {
     }
   };
 
-  const handleDeleteProduct = async (id: string) => {
-    if (!window.confirm(t('admin.products.confirmDelete'))) return;
+  const handleDeleteProduct = (id: string) => {
+    setDeleteTargetId(id);
+  };
+
+  const confirmDeleteProduct = async () => {
+    if (!deleteTargetId) return;
+    setDeleting(true);
     try {
-      await deleteProduct(id);
+      await deleteProduct(deleteTargetId);
       toast.success(t('toast.productDeleted'));
+      setDeleteTargetId(null);
       loadData();
     } catch {
       toast.error(t('common.errorMessage'));
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -360,6 +371,16 @@ export const ProductsManagement: React.FC = () => {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        isOpen={Boolean(deleteTargetId)}
+        onClose={() => setDeleteTargetId(null)}
+        onConfirm={confirmDeleteProduct}
+        title={t('common.delete')}
+        message={t('admin.products.confirmDelete')}
+        confirmLabel={t('common.delete')}
+        loading={deleting}
+      />
     </div>
   );
 };

@@ -5,6 +5,7 @@ import { getBrands, createBrand, updateBrand, deleteBrand } from '@/services/adm
 import type { Brand } from '@/types';
 import Button from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import Input from '@/components/ui/Input';
 import toast from 'react-hot-toast';
 
@@ -13,6 +14,8 @@ export const BrandsManagement: React.FC = () => {
   const [brands, setBrands] = useState<Brand[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingBrand, setEditingBrand] = useState<Brand | null>(null);
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const [name, setName] = useState('');
   const [nameAr, setNameAr] = useState('');
@@ -59,14 +62,22 @@ export const BrandsManagement: React.FC = () => {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!window.confirm(t('admin.brands.confirmDelete'))) return;
+  const handleDelete = (id: string) => {
+    setDeleteTargetId(id);
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTargetId) return;
+    setDeleting(true);
     try {
-      await deleteBrand(id);
+      await deleteBrand(deleteTargetId);
       toast.success(t('toast.brandDeleted'));
+      setDeleteTargetId(null);
       loadData();
     } catch {
       toast.error(t('common.errorMessage'));
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -154,6 +165,16 @@ export const BrandsManagement: React.FC = () => {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        isOpen={Boolean(deleteTargetId)}
+        onClose={() => setDeleteTargetId(null)}
+        onConfirm={confirmDelete}
+        title={t('common.delete')}
+        message={t('admin.brands.confirmDelete')}
+        confirmLabel={t('common.delete')}
+        loading={deleting}
+      />
     </div>
   );
 };
