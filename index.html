@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="NEVERA — Clinical cosmetics and live certified pharmacist skincare consultations."
+    />
+    <meta name="theme-color" content="#760049" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#12060E" media="(prefers-color-scheme: dark)" />
+    <meta property="og:title" content="NEVERA — Cosmetics & Pharmacist Consultations" />
+    <meta
+      property="og:description"
+      content="Discover dermatologist-curated cosmetics and connect live with licensed pharmacists for personalized skincare routines."
+    />
+    <meta property="og:type" content="website" />
+    <link rel="icon" type="image/png" href="/favicon.png?v=2" />
+    <link rel="apple-touch-icon" href="/favicon.png?v=2" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800&family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&display=swap"
+      rel="stylesheet"
+    />
+    <title>NEVERA — Cosmetics &amp; Pharmacist Consultations</title>
+    <script>
+      (function () {
+        try {
+          var root = document.documentElement;
+          var storedTheme =
+            localStorage.getItem('nevera-theme') ||
+            localStorage.getItem('nevera_theme') ||
+            localStorage.getItem('theme');
+          var prefersDark =
+            window.matchMedia &&
+            window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var isDark =
+            storedTheme === 'dark' ||
+            ((!storedTheme || storedTheme === 'system') && prefersDark);
+
+          if (isDark) {
+            root.classList.add('dark');
+            root.style.colorScheme = 'dark';
+          } else {
+            root.classList.remove('dark');
+            root.style.colorScheme = 'light';
+          }
+
+          var storedLang =
+            localStorage.getItem('i18nextLng') ||
+            localStorage.getItem('nevera-language') ||
+            localStorage.getItem('nevera_language') ||
+            localStorage.getItem('language');
+          var browserLang = (navigator.language || 'en').toLowerCase();
+          var resolvedLang = storedLang
+            ? storedLang.toLowerCase()
+            : browserLang.indexOf('ar') === 0
+              ? 'ar'
+              : 'en';
+          var isRtl = resolvedLang.indexOf('ar') === 0;
+
+          root.lang = isRtl ? 'ar' : 'en';
+          root.dir = isRtl ? 'rtl' : 'ltr';
+        } catch (_err) {
+          // Ignore storage access errors in restricted environments
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,212 @@
+// ─── User & Roles ────────────────────────────────────────────────────────────
+
+export type UserRole = 'customer' | 'pharmacist' | 'admin';
+
+export interface User {
+  uid: string;
+  email: string;
+  displayName: string;
+  role: UserRole;
+  phone: string;
+  photoURL: string;
+  createdAt: string;
+  updatedAt: string;
+  disabled: boolean;
+}
+
+// ─── Customer ────────────────────────────────────────────────────────────────
+
+export interface CustomerProfile {
+  userId: string;
+  skinType: string;
+  skinConcerns: string[];
+  allergies: string[];
+}
+
+// ─── Pharmacist ──────────────────────────────────────────────────────────────
+
+export type PharmacistStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
+
+export interface PharmacistProfile {
+  userId: string;
+  licenseNumber: string;
+  specialization: string;
+  yearsOfExperience: number;
+  status: PharmacistStatus;
+  bio: string;
+  approvedAt: string;
+  rejectedReason: string;
+}
+
+export type PharmacistAvailability = 'offline' | 'available' | 'busy';
+
+// ─── Product & Catalog ───────────────────────────────────────────────────────
+
+export interface Product {
+  id: string;
+  name: string;
+  nameAr: string;
+  description: string;
+  descriptionAr: string;
+  price: number;
+  originalPrice: number;
+  images: string[];
+  categoryId: string;
+  brandId: string;
+  stock: number;
+  featured: boolean;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Brand {
+  id: string;
+  name: string;
+  nameAr: string;
+  logo: string;
+  active: boolean;
+}
+
+export interface Category {
+  id: string;
+  name: string;
+  nameAr: string;
+  description: string;
+  descriptionAr: string;
+  icon: string;
+  parentId: string | null;
+  order: number;
+  active: boolean;
+}
+
+// ─── Cart ────────────────────────────────────────────────────────────────────
+
+export interface CartItem {
+  product: Product;
+  quantity: number;
+}
+
+// ─── Orders ──────────────────────────────────────────────────────────────────
+
+export type OrderStatus =
+  | 'pending'
+  | 'confirmed'
+  | 'processing'
+  | 'shipped'
+  | 'delivered'
+  | 'cancelled';
+
+export interface OrderItem {
+  productId: string;
+  productName: string;
+  productNameAr: string;
+  productImage: string;
+  price: number;
+  quantity: number;
+}
+
+export interface DeliveryInfo {
+  fullName: string;
+  phone: string;
+  address: string;
+  city: string;
+  notes: string;
+}
+
+export interface Order {
+  id: string;
+  userId: string;
+  items: OrderItem[];
+  status: OrderStatus;
+  customerInfo: DeliveryInfo;
+  subtotal: number;
+  total: number;
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// ─── Consultations ───────────────────────────────────────────────────────────
+
+export type ConsultationStatus =
+  | 'waiting'
+  | 'ringing'
+  | 'accepted'
+  | 'inCall'
+  | 'rejected'
+  | 'missed'
+  | 'ended'
+  | 'cancelled';
+
+export interface Consultation {
+  id: string;
+  customerId: string;
+  customerName: string;
+  pharmacistId: string;
+  pharmacistName: string;
+  status: ConsultationStatus;
+  startedAt: string;
+  endedAt: string;
+  duration: number;
+  notes: string;
+  recommendations: string[];
+}
+
+// ─── WebRTC Signaling ────────────────────────────────────────────────────────
+
+export interface CallSignaling {
+  id: string;
+  consultationId: string;
+  offer: RTCSessionDescriptionInit | null;
+  answer: RTCSessionDescriptionInit | null;
+  status: string;
+}
+
+// ─── Skincare Routines ───────────────────────────────────────────────────────
+
+export interface RoutineProduct {
+  productId: string;
+  productName: string;
+  productNameAr: string;
+  productImage: string;
+  instructions: string;
+  instructionsAr: string;
+  frequency: string;
+}
+
+export interface SkincareRoutine {
+  id: string;
+  customerId: string;
+  pharmacistId: string;
+  consultationId: string;
+  name: string;
+  nameAr: string;
+  morningProducts: RoutineProduct[];
+  eveningProducts: RoutineProduct[];
+  notes: string;
+  createdAt: string;
+}
+
+// ─── Contact & Notifications ─────────────────────────────────────────────────
+
+export interface ContactMessage {
+  id: string;
+  name: string;
+  email: string;
+  subject: string;
+  message: string;
+  createdAt: string;
+  read: boolean;
+}
+
+export interface AppNotification {
+  id: string;
+  userId: string;
+  title: string;
+  message: string;
+  type: string;
+  read: boolean;
+  createdAt: string;
+  link: string;
+}

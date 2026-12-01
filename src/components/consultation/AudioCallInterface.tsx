@@ -1,0 +1,154 @@
+import React from 'react';
+import { useTranslation } from 'react-i18next';
+import { Mic, MicOff, PhoneOff, Clock, Shield, AlertTriangle } from 'lucide-react';
+import { useWebRTC } from '@/hooks/useWebRTC';
+import { useAudioAnalyzer } from '@/hooks/useAudioAnalyzer';
+import { endConsultation } from '@/services/consultations';
+import { formatDuration } from '@/utils/helpers';
+import PharmacistAvatar from '@/components/avatar/PharmacistAvatar';
+import type { Consultation } from '@/types';
+
+export interface AudioCallInterfaceProps {
+  consultation: Consultation;
+  role: 'caller' | 'callee';
+  onCallEnded: () => void;
+}
+
+export const AudioCallInterface: React.FC<AudioCallInterfaceProps> = ({
+  consultation,
+  role,
+  onCallEnded,
+}) => {
+  const { t } = useTranslation();
+
+  const {
+    localStream,
+    remoteStream,
+    isMuted,
+    connectionState,
+    callDuration,
+    error,
+    toggleMute,
+    endCall,
+  } = useWebRTC({
+    consultationId: consultation.id,
+    role,
+    autoStart: true,
+  });
+
+  // Audio analyzer hooks: customer analyzes remote stream (pharmacist voice) to animate avatar
+  // pharmacist analyzes own local stream to preview mouth movement
+  const streamToAnalyze = role === 'caller' ? remoteStream || localStream : localStream;
+  const { audioLevel } = useAudioAnalyzer(streamToAnalyze);
+
+  const handleEndCall = async () => {
+    endCall();
+    try {
+      await endConsultation(consultation.id, callDuration);
+    } catch (e) {
+      console.warn('Error ending consultation:', e);
+    }
+    onCallEnded();
+  };
+
+  const displayName =
+    role === 'caller'
+      ? consultation.pharmacistName || 'Licensed Pharmacist'
+      : consultation.customerName || 'Client';
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-6 bg-stone-950/85 backdrop-blur-lg animate-fade-in overflow-hidden">
+      <div className="relative w-full max-w-4xl h-[92vh] max-h-[850px] rounded-3xl bg-[var(--bg-surface)] border border-burgundy-primary/40 shadow-2xl flex flex-col overflow-hidden text-start">
+        {/* Call Top Header */}
+        <div className="px-6 py-4 border-b border-[var(--border-subtle)] bg-[var(--bg-muted)]/30 flex items-center justify-between z-10">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-full bg-burgundy-primary text-white flex items-center justify-center font-bold text-sm shadow">
+              {displayName[0]?.toUpperCase()}
+            </div>
+            <div>
+              <h3 className="font-serif text-base font-semibold text-[var(--text-primary)]">
+                {displayName}
+              </h3>
+              <p className="text-xs text-burgundy-primary dark:text-cream font-medium">
+                {role === 'caller' ? 'Clinical Skincare Pharmacist' : 'Skincare Consultation'}
+              </p>
+            </div>
+          </div>
+
+          {/* Call Duration Counter & Connection Pill */}
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--bg-surface)] border border-[var(--border-color)] text-xs font-semibold text-[var(--text-primary)] shadow-sm">
+              <Clock className="w-3.5 h-3.5 text-burgundy-primary dark:text-cream" />
+              <span>{formatDuration(callDuration)}</span>
+            </div>
+
+            <span
+              className={`px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider ${
+                connectionState === 'connected'
+                  ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                  : 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 animate-pulse'
+              }`}
+            >
+              {connectionState}
+            </span>
+          </div>
+        </div>
+
+        {/* Error Warning (e.g. TURN network limitation) */}
+        {error && (
+          <div className="mx-6 mt-4 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200 flex items-start gap-2.5">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+            <p className="leading-relaxed">{error}</p>
+          </div>
+        )}
+
+        {/* 3D Avatar Center Stage */}
+        <div className="flex-1 p-4 sm:p-6 flex items-center justify-center min-h-0">
+          <PharmacistAvatar
+            audioLevel={audioLevel}
+            pharmacistName={displayName}
+            className="w-full h-full max-h-[540px]"
+          />
+        </div>
+
+        {/* Call Controls Bar */}
+        <div className="p-6 bg-[var(--bg-muted)]/50 border-t border-[var(--border-subtle)] flex items-center justify-between">
+          <div className="hidden sm:flex items-center gap-2 text-xs text-[var(--text-muted)]">
+            <Shield className="w-4 h-4 text-emerald-600" />
+            <span>Encrypted WebRTC Audio Session</span>
+          </div>
+
+          <div className="flex items-center gap-4 mx-auto sm:mx-0">
+            {/* Mute Button */}
+            <button
+              onClick={toggleMute}
+              className={`w-14 h-14 rounded-full flex items-center justify-center transition-all duration-200 shadow-md ${
+                isMuted
+                  ? 'bg-rose-600 text-white hover:bg-rose-700'
+                  : 'bg-stone-100 dark:bg-stone-800 text-[var(--text-primary)] hover:bg-stone-200 dark:hover:bg-stone-700'
+              }`}
+              title={isMuted ? t('consultation.call.unmute') : t('consultation.call.mute')}
+            >
+              {isMuted ? <MicOff className="w-6 h-6" /> : <Mic className="w-6 h-6" />}
+            </button>
+
+            {/* End Call Button */}
+            <button
+              onClick={handleEndCall}
+              className="w-14 h-14 rounded-full bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center transition-all duration-200 shadow-lg hover:scale-105 active:scale-95"
+              title={t('consultation.call.endCall')}
+            >
+              <PhoneOff className="w-6 h-6" />
+            </button>
+          </div>
+
+          <div className="hidden sm:block text-xs text-[var(--text-muted)]">
+            <span>Room: {consultation.id.slice(0, 8)}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default AudioCallInterface;

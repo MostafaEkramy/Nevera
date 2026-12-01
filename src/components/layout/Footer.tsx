@@ -1,0 +1,166 @@
+import React from 'react';
+import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { MapPin, Phone, Mail, Clock, Sparkles } from 'lucide-react';
+import { InstagramIcon, TwitterIcon, FacebookIcon } from '@/components/ui/SocialIcons';
+import { CONTACT_CONFIG } from '@/utils/constants';
+import { useLanguage } from '@/contexts/LanguageContext';
+import logoImg from '@/assets/logo.jpg';
+
+export const Footer: React.FC = () => {
+  const { t } = useTranslation();
+  const { isRTL } = useLanguage();
+  const currentYear = new Date().getFullYear();
+
+  return (
+    <footer className="bg-stone-900 text-stone-200 border-t border-stone-800 pt-16 pb-12 mt-auto">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10 lg:gap-8 mb-12 text-start">
+          {/* Brand Col */}
+          <div className="flex flex-col gap-4">
+            <Link to="/" className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full overflow-hidden border-2 border-burgundy-rose bg-cream shrink-0">
+                <img
+                  src={logoImg}
+                  alt="NEVERA Logo"
+                  className="w-full h-full object-cover object-center"
+                />
+              </div>
+              <span className="font-serif text-2xl font-bold tracking-wider text-cream">
+                NEVERA
+              </span>
+            </Link>
+            <p className="text-xs text-stone-400 leading-relaxed max-w-sm">
+              {t('footer.aboutText')}
+            </p>
+            <div className="flex items-center gap-3 text-stone-400 mt-2">
+              <a
+                href={CONTACT_CONFIG.socialLinks.instagram}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="Instagram"
+                className="w-8 h-8 rounded-full bg-stone-800 flex items-center justify-center hover:bg-burgundy-primary hover:text-white transition-colors"
+              >
+                <InstagramIcon className="w-4 h-4" />
+              </a>
+              <a
+                href={CONTACT_CONFIG.socialLinks.twitter}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="Twitter"
+                className="w-8 h-8 rounded-full bg-stone-800 flex items-center justify-center hover:bg-burgundy-primary hover:text-white transition-colors"
+              >
+                <TwitterIcon className="w-4 h-4" />
+              </a>
+              <a
+                href={CONTACT_CONFIG.socialLinks.facebook}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="Facebook"
+                className="w-8 h-8 rounded-full bg-stone-800 flex items-center justify-center hover:bg-burgundy-primary hover:text-white transition-colors"
+              >
+                <FacebookIcon className="w-4 h-4" />
+              </a>
+            </div>
+          </div>
+
+          {/* Quick Links (Exact four main sections) */}
+          <div className="flex flex-col gap-3">
+            <h4 className="text-sm font-semibold uppercase tracking-wider text-cream font-serif">
+              {t('footer.quickLinks')}
+            </h4>
+            <ul className="flex flex-col gap-2.5 text-xs text-stone-400">
+              <li>
+                <Link to="/" className="hover:text-cream transition-colors">
+                  {t('nav.home')}
+                </Link>
+              </li>
+              <li>
+                <Link to="/store" className="hover:text-cream transition-colors">
+                  {t('nav.store')}
+                </Link>
+              </li>
+              <li>
+                <Link to="/consultation" className="hover:text-cream transition-colors">
+                  {t('nav.consultation')}
+                </Link>
+              </li>
+              <li>
+                <Link to="/contact" className="hover:text-cream transition-colors">
+                  {t('nav.contact')}
+                </Link>
+              </li>
+            </ul>
+          </div>
+
+          {/* Customer Support */}
+          <div className="flex flex-col gap-3">
+            <h4 className="text-sm font-semibold uppercase tracking-wider text-cream font-serif">
+              {t('footer.support')}
+            </h4>
+            <ul className="flex flex-col gap-2.5 text-xs text-stone-400">
+              <li>
+                <Link to="/orders" className="hover:text-cream transition-colors">
+                  {t('nav.myOrders')}
+                </Link>
+              </li>
+              <li>
+                <Link to="/profile" className="hover:text-cream transition-colors">
+                  {t('nav.profile')}
+                </Link>
+              </li>
+              <li>
+                <span className="text-stone-500">
+                  {t('home.features.expertConsultations.title')}
+                </span>
+              </li>
+              <li>
+                <span className="text-stone-500">
+                  {t('home.features.secureShipping.title')}
+                </span>
+              </li>
+            </ul>
+          </div>
+
+          {/* Contact Details */}
+          <div className="flex flex-col gap-3">
+            <h4 className="text-sm font-semibold uppercase tracking-wider text-cream font-serif">
+              {t('contact.info.title')}
+            </h4>
+            <div className="flex flex-col gap-2.5 text-xs text-stone-400">
+              <div className="flex items-start gap-2.5">
+                <MapPin className="w-4 h-4 text-burgundy-rose shrink-0 mt-0.5" />
+                <span>{isRTL ? CONTACT_CONFIG.addressAr : CONTACT_CONFIG.addressEn}</span>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <Phone className="w-4 h-4 text-burgundy-rose shrink-0" />
+                <span dir="ltr">{CONTACT_CONFIG.phone}</span>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <Mail className="w-4 h-4 text-burgundy-rose shrink-0" />
+                <span>{CONTACT_CONFIG.email}</span>
+              </div>
+              <div className="flex items-start gap-2.5">
+                <Clock className="w-4 h-4 text-burgundy-rose shrink-0 mt-0.5" />
+                <span>
+                  {isRTL ? CONTACT_CONFIG.workingHoursAr : CONTACT_CONFIG.workingHoursEn}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Bottom Bar */}
+        <div className="pt-8 border-t border-stone-800 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-stone-500">
+          <p>{t('footer.copyright', { year: currentYear })}</p>
+          <div className="flex items-center gap-6">
+            <span>{t('footer.privacyPolicy')}</span>
+            <span>{t('footer.termsOfService')}</span>
+          </div>
+        </div>
+      </div>
+    </footer>
+  );
+};
+
+export default Footer;

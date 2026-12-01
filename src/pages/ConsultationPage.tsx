@@ -1,0 +1,224 @@
+import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import {
+  PhoneCall,
+  Sparkles,
+  ShieldCheck,
+  Award,
+  Clock,
+  Heart,
+  Video,
+  CheckCircle2,
+} from 'lucide-react';
+import { useAuth } from '@/contexts/AuthContext';
+import { requestConsultation } from '@/services/consultations';
+import type { Consultation } from '@/types';
+import Button from '@/components/ui/Button';
+import ConsultationQueue from '@/components/consultation/ConsultationQueue';
+import AudioCallInterface from '@/components/consultation/AudioCallInterface';
+import toast from 'react-hot-toast';
+
+export const ConsultationPage: React.FC = () => {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const { user, userProfile } = useAuth();
+
+  const [activeConsultationId, setActiveConsultationId] = useState<string | null>(null);
+  const [activeConsultation, setActiveConsultation] = useState<Consultation | null>(null);
+  const [inQueue, setInQueue] = useState<boolean>(false);
+  const [inCall, setInCall] = useState<boolean>(false);
+  const [requesting, setRequesting] = useState<boolean>(false);
+
+  const handleStartConsultation = async () => {
+    if (!user) {
+      toast.error(t('consultation.loginToConsult'));
+      navigate('/login');
+      return;
+    }
+
+    setRequesting(true);
+    try {
+      const customerName = userProfile?.displayName || user.email?.split('@')[0] || 'Client';
+      const cId = await requestConsultation(user.uid, customerName);
+      setActiveConsultationId(cId);
+      setInQueue(true);
+      toast.success(t('toast.consultationRequested'));
+    } catch (err) {
+      console.error('Failed to initiate consultation request:', err);
+      toast.error(t('common.errorMessage'));
+    } finally {
+      setRequesting(false);
+    }
+  };
+
+  const handleConnected = (consultation: Consultation) => {
+    setInQueue(false);
+    setActiveConsultation(consultation);
+    setInCall(true);
+  };
+
+  const handleCancelled = () => {
+    setInQueue(false);
+    setActiveConsultationId(null);
+  };
+
+  const handleCallEnded = () => {
+    setInCall(false);
+    setActiveConsultationId(null);
+    setActiveConsultation(null);
+    toast.success(t('toast.consultationEnded'));
+  };
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 text-start">
+      {/* Hero Header Card */}
+      <div className="relative rounded-3xl overflow-hidden bg-gradient-to-br from-[#3D0024] via-[#5C0039] to-[#250016] text-white p-8 sm:p-14 lg:p-16 mb-16 shadow-2xl">
+        <div className="absolute top-0 end-0 w-96 h-96 rounded-full bg-burgundy-rose/20 blur-3xl pointer-events-none" />
+
+        <div className="max-w-2xl flex flex-col gap-6 relative z-10">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md text-xs font-semibold text-burgundy-rose border border-white/15 w-fit">
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Human Certified Skincare Consultations</span>
+          </div>
+
+          <h1 className="font-serif text-3xl sm:text-5xl font-bold tracking-tight text-cream leading-tight">
+            {t('consultation.title')}
+          </h1>
+
+          <p className="text-sm sm:text-base text-stone-200 leading-relaxed">
+            {t('consultation.description')}
+          </p>
+
+          <div className="pt-2">
+            <Button
+              size="lg"
+              variant="cream"
+              onClick={handleStartConsultation}
+              loading={requesting}
+              icon={PhoneCall}
+              style={{ color: '#4A002D', backgroundColor: '#FFF9F0' }}
+              className="btn-cream !bg-[#FFF9F0] !text-[#4A002D] hover:!bg-white font-bold px-8 shadow-xl text-base"
+            >
+              {t('consultation.callPharmacist')}
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      {/* How it works 3-step grid */}
+      <div className="mb-20">
+        <h2 className="font-serif text-2xl sm:text-3xl font-bold text-[var(--text-primary)] mb-8 text-center">
+          {t('consultation.howItWorks')}
+        </h2>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          <div className="p-8 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col gap-4 shadow-sm">
+            <div className="w-12 h-12 rounded-2xl bg-burgundy-primary/10 text-burgundy-primary dark:text-cream flex items-center justify-center font-bold text-lg">
+              1
+            </div>
+            <h3 className="font-serif text-lg font-bold text-[var(--text-primary)]">
+              {t('consultation.steps.0.title')}
+            </h3>
+            <p className="text-xs sm:text-sm text-[var(--text-muted)] leading-relaxed">
+              {t('consultation.steps.0.desc')}
+            </p>
+          </div>
+
+          <div className="p-8 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col gap-4 shadow-sm">
+            <div className="w-12 h-12 rounded-2xl bg-burgundy-primary/10 text-burgundy-primary dark:text-cream flex items-center justify-center font-bold text-lg">
+              2
+            </div>
+            <h3 className="font-serif text-lg font-bold text-[var(--text-primary)]">
+              {t('consultation.steps.1.title')}
+            </h3>
+            <p className="text-xs sm:text-sm text-[var(--text-muted)] leading-relaxed">
+              {t('consultation.steps.1.desc')}
+            </p>
+          </div>
+
+          <div className="p-8 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col gap-4 shadow-sm">
+            <div className="w-12 h-12 rounded-2xl bg-burgundy-primary/10 text-burgundy-primary dark:text-cream flex items-center justify-center font-bold text-lg">
+              3
+            </div>
+            <h3 className="font-serif text-lg font-bold text-[var(--text-primary)]">
+              {t('consultation.steps.2.title')}
+            </h3>
+            <p className="text-xs sm:text-sm text-[var(--text-muted)] leading-relaxed">
+              {t('consultation.steps.2.desc')}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Benefits Section */}
+      <div className="p-8 sm:p-12 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-sm">
+        <h2 className="font-serif text-2xl font-bold text-[var(--text-primary)] mb-8">
+          {t('consultation.benefits.title')}
+        </h2>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center gap-2 text-burgundy-primary dark:text-cream font-semibold text-sm">
+              <Award className="w-4 h-4" />
+              <h4>{t('consultation.benefits.items.0.title')}</h4>
+            </div>
+            <p className="text-xs text-[var(--text-muted)] leading-relaxed">
+              {t('consultation.benefits.items.0.desc')}
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center gap-2 text-burgundy-primary dark:text-cream font-semibold text-sm">
+              <Heart className="w-4 h-4" />
+              <h4>{t('consultation.benefits.items.1.title')}</h4>
+            </div>
+            <p className="text-xs text-[var(--text-muted)] leading-relaxed">
+              {t('consultation.benefits.items.1.desc')}
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center gap-2 text-burgundy-primary dark:text-cream font-semibold text-sm">
+              <Sparkles className="w-4 h-4" />
+              <h4>{t('consultation.benefits.items.2.title')}</h4>
+            </div>
+            <p className="text-xs text-[var(--text-muted)] leading-relaxed">
+              {t('consultation.benefits.items.2.desc')}
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center gap-2 text-burgundy-primary dark:text-cream font-semibold text-sm">
+              <ShieldCheck className="w-4 h-4" />
+              <h4>{t('consultation.benefits.items.3.title')}</h4>
+            </div>
+            <p className="text-xs text-[var(--text-muted)] leading-relaxed">
+              {t('consultation.benefits.items.3.desc')}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Queue Modal Overlay */}
+      {inQueue && activeConsultationId && (
+        <ConsultationQueue
+          consultationId={activeConsultationId}
+          onConnected={handleConnected}
+          onCancelled={handleCancelled}
+        />
+      )}
+
+      {/* Live Audio Call Modal Overlay with 3D Avatar */}
+      {inCall && activeConsultation && (
+        <AudioCallInterface
+          consultation={activeConsultation}
+          role="caller"
+          onCallEnded={handleCallEnded}
+        />
+      )}
+    </div>
+  );
+};
+
+export default ConsultationPage;
