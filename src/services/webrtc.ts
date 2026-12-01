@@ -1,8 +1,6 @@
 import {
-  collection,
   doc,
   setDoc,
-  getDoc,
   updateDoc,
   onSnapshot,
   arrayUnion,
@@ -30,6 +28,9 @@ export class WebRTCAudioService {
   private unsubscribeSignaling: Unsubscribe | null = null;
   private consultationId: string;
   private role: 'caller' | 'callee';
+  private processedCandidateCount = 0;
+  private answerSent = false;
+  private isCleanedUp = false;
 
   public onRemoteStream?: (stream: MediaStream) => void;
   public onConnectionStateChange?: (state: RTCPeerConnectionState) => void;
@@ -52,6 +53,11 @@ export class WebRTCAudioService {
         video: false,
       });
 
+      if (this.isCleanedUp) {
+        this.localStream.getTracks().forEach((t) => t.stop());
+        throw new Error('Call ended before microphone initialization finished');
+      }
+
       // 2. Initialize RTCPeerConnection with free Google STUN
       this.peerConnection = new RTCPeerConnection(STUN_SERVERS);
       this.remoteStream = new MediaStream();
@@ -65,9 +71,13 @@ export class WebRTCAudioService {
 
       // Listen for incoming remote tracks
       this.peerConnection.ontrack = (event) => {
-        event.streams[0].getTracks().forEach((track) => {
-          this.remoteStream?.addTrack(track);
-        });
+        if (event.streams && event.streams[0]) {
+          event.streams[0].getTracks().forEach((track) => {
+            this.remoteStream?.addTrack(track);
+          });
+        } else if (event.track) {
+          this.remoteStream?.addTrack(event.track);
+        }
         if (this.onRemoteStream && this.remoteStream) {
           this.onRemoteStream(this.remoteStream);
         }
@@ -75,15 +85,20 @@ export class WebRTCAudioService {
 
       // Listen for ICE candidate generation
       this.peerConnection.onicecandidate = async (event) => {
-        if (event.candidate) {
+        if (event.candidate && !this.isCleanedUp) {
           const callDocRef = doc(db, 'callSignaling', this.consultationId);
           const candidateData = event.candidate.toJSON();
           const field = this.role === 'caller' ? 'callerCandidates' : 'calleeCandidates';
           try {
-            await updateDoc(callDocRef, {
-              [field]: arrayUnion(candidateData),
-              updatedAt: serverTimestamp(),
-            });
+            await setDoc(
+              callDocRef,
+              {
+                consultationId: this.consultationId,
+                [field]: arrayUnion(candidateData),
+                updatedAt: serverTimestamp(),
+              },
+              { merge: true }
+            );
           } catch (e) {
             console.warn('Error pushing ICE candidate to Firestore:', e);
           }
@@ -92,7 +107,7 @@ export class WebRTCAudioService {
 
       // Monitor connection state
       this.peerConnection.onconnectionstatechange = () => {
-        if (this.peerConnection) {
+        if (this.peerConnection && !this.isCleanedUp) {
           const state = this.peerConnection.connectionState;
           if (this.onConnectionStateChange) {
             this.onConnectionStateChange(state);
@@ -113,16 +128,39 @@ export class WebRTCAudioService {
     }
   }
 
+  private async applyRemoteCandidates(candidates?: RTCIceCandidateInit[]) {
+    if (!candidates || candidates.length <= this.processedCandidateCount) return;
+    if (this.isCleanedUp || !this.peerConnection) return;
+    if (!this.peerConnection.remoteDescription) return;
+
+    const newCandidates = candidates.slice(this.processedCandidateCount);
+    this.processedCandidateCount = candidates.length;
+
+    for (const candidate of newCandidates) {
+      try {
+        if (!this.isCleanedUp && this.peerConnection) {
+          await this.peerConnection.addIceCandidate(new RTCIceCandidate(candidate));
+        }
+      } catch (e) {
+        console.warn('Error adding ICE candidate:', e);
+      }
+    }
+  }
+
   // Caller initiates call by creating and writing offer
   public async startCall(): Promise<void> {
-    if (!this.peerConnection) throw new Error('PeerConnection not initialized');
+    if (!this.peerConnection || this.isCleanedUp) {
+      throw new Error('PeerConnection not initialized');
+    }
 
     const callDocRef = doc(db, 'callSignaling', this.consultationId);
 
-    // Initialize signaling doc
+    // Initialize signaling doc cleanly for a fresh call
     await setDoc(callDocRef, {
       consultationId: this.consultationId,
       status: 'calling',
+      offer: null,
+      answer: null,
       callerCandidates: [],
       calleeCandidates: [],
       createdAt: serverTimestamp(),
@@ -130,6 +168,8 @@ export class WebRTCAudioService {
     });
 
     const offer = await this.peerConnection.createOffer();
+    if (this.isCleanedUp || !this.peerConnection) return;
+
     await this.peerConnection.setLocalDescription(offer);
 
     await updateDoc(callDocRef, {
@@ -139,65 +179,69 @@ export class WebRTCAudioService {
 
     // Listen for Callee's Answer & ICE Candidates
     this.unsubscribeSignaling = onSnapshot(callDocRef, async (snapshot) => {
+      if (this.isCleanedUp || !this.peerConnection) {
+        return;
+      }
+
       const data = snapshot.data() as SignalingData | undefined;
       if (!data) return;
 
-      if (!this.peerConnection?.currentRemoteDescription && data.answer) {
-        const answerDesc = new RTCSessionDescription(data.answer);
-        await this.peerConnection?.setRemoteDescription(answerDesc);
-      }
-
-      if (data.calleeCandidates && data.calleeCandidates.length > 0) {
-        for (const candidate of data.calleeCandidates) {
-          try {
-            await this.peerConnection?.addIceCandidate(new RTCIceCandidate(candidate));
-          } catch (e) {
-            console.warn('Error adding ICE candidate:', e);
-          }
+      if (!this.peerConnection.currentRemoteDescription && data.answer) {
+        try {
+          const answerDesc = new RTCSessionDescription(data.answer);
+          await this.peerConnection.setRemoteDescription(answerDesc);
+        } catch (e) {
+          console.warn('Error setting remote answer:', e);
         }
       }
+
+      await this.applyRemoteCandidates(data.calleeCandidates);
     });
   }
 
-  // Callee answers call
+  // Callee waits for caller's SDP offer via real-time snapshot and answers cleanly
   public async answerCall(): Promise<void> {
-    if (!this.peerConnection) throw new Error('PeerConnection not initialized');
+    if (!this.peerConnection || this.isCleanedUp) {
+      throw new Error('PeerConnection not initialized');
+    }
 
     const callDocRef = doc(db, 'callSignaling', this.consultationId);
-    const snap = await getDoc(callDocRef);
 
-    if (!snap.exists()) {
-      throw new Error('Call signaling document not found');
-    }
-
-    const data = snap.data() as SignalingData;
-    if (data.offer) {
-      await this.peerConnection.setRemoteDescription(new RTCSessionDescription(data.offer));
-    }
-
-    const answer = await this.peerConnection.createAnswer();
-    await this.peerConnection.setLocalDescription(answer);
-
-    await updateDoc(callDocRef, {
-      answer: { type: answer.type, sdp: answer.sdp },
-      status: 'connected',
-      updatedAt: serverTimestamp(),
-    });
-
-    // Listen for Caller ICE candidates
     this.unsubscribeSignaling = onSnapshot(callDocRef, async (snapshot) => {
-      const sData = snapshot.data() as SignalingData | undefined;
-      if (!sData) return;
+      if (this.isCleanedUp || !this.peerConnection) {
+        return;
+      }
 
-      if (sData.callerCandidates && sData.callerCandidates.length > 0) {
-        for (const candidate of sData.callerCandidates) {
-          try {
-            await this.peerConnection?.addIceCandidate(new RTCIceCandidate(candidate));
-          } catch (e) {
-            console.warn('Error adding ICE candidate to callee:', e);
+      const data = snapshot.data() as SignalingData | undefined;
+      if (!data || !data.offer) {
+        // Caller hasn't finished writing the offer yet; wait for next snapshot update
+        return;
+      }
+
+      if (!this.answerSent) {
+        this.answerSent = true;
+        try {
+          if (!this.peerConnection.currentRemoteDescription) {
+            await this.peerConnection.setRemoteDescription(new RTCSessionDescription(data.offer));
           }
+          const answer = await this.peerConnection.createAnswer();
+          if (this.isCleanedUp || !this.peerConnection) return;
+
+          await this.peerConnection.setLocalDescription(answer);
+
+          await updateDoc(callDocRef, {
+            answer: { type: answer.type, sdp: answer.sdp },
+            status: 'connected',
+            updatedAt: serverTimestamp(),
+          });
+        } catch (err) {
+          this.answerSent = false;
+          console.error('Error answering WebRTC offer:', err);
+          this.onError?.('Failed to establish audio connection');
         }
       }
+
+      await this.applyRemoteCandidates(data.callerCandidates);
     });
   }
 
@@ -210,6 +254,8 @@ export class WebRTCAudioService {
   }
 
   public cleanup(): void {
+    this.isCleanedUp = true;
+
     if (this.unsubscribeSignaling) {
       this.unsubscribeSignaling();
       this.unsubscribeSignaling = null;

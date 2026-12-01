@@ -4,6 +4,7 @@ import MainLayout from '@/layouts/MainLayout';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
+import PharmacistIncomingCallListener from '@/components/consultation/PharmacistIncomingCallListener';
 
 // Core Pages (Eagerly loaded for instant responsiveness)
 import HomePage from '@/pages/HomePage';
@@ -45,6 +46,7 @@ const ConsultationsManagement = lazy(() => import('@/pages/admin/ConsultationsMa
 export const App: React.FC = () => {
   return (
     <Suspense fallback={<LoadingSpinner fullScreen message="Loading NEVERA..." />}>
+      <PharmacistIncomingCallListener />
       <Routes>
         {/* Public Main Website with Exactly 4 Main Primary Sections */}
         <Route element={<MainLayout />}>

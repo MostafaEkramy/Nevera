@@ -4,23 +4,20 @@ import { useNavigate } from 'react-router-dom';
 import {
   Video,
   Calendar,
-  Clock,
   Sparkles,
   ClipboardList,
-  CheckCircle,
-  Activity,
+  AlertCircle,
+  PhoneCall,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   setPharmacistAvailability,
-  subscribeToPharmacistIncoming,
-  acceptConsultation,
-  rejectConsultation,
+  subscribeToPharmacistProfile,
+  tryClaimWaitingConsultation,
   getConsultationHistory,
 } from '@/services/consultations';
 import type { PharmacistAvailability, Consultation } from '@/types';
 import AvailabilityToggle from '@/components/pharmacist/AvailabilityToggle';
-import IncomingCallNotification from '@/components/consultation/IncomingCallNotification';
 import StatsCard from '@/components/admin/StatsCard';
 import Button from '@/components/ui/Button';
 import toast from 'react-hot-toast';
@@ -30,23 +27,28 @@ export const PharmacistDashboard: React.FC = () => {
   const navigate = useNavigate();
   const { user, userProfile, pharmacistProfile } = useAuth();
 
-  const [availability, setAvailability] = useState<PharmacistAvailability>('available');
-  const [incomingCall, setIncomingCall] = useState<Consultation | null>(null);
+  const [availability, setAvailability] = useState<PharmacistAvailability>(
+    pharmacistProfile?.availability || 'offline'
+  );
   const [consultations, setConsultations] = useState<Consultation[]>([]);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (!user) return;
 
-    // Listen for incoming ringing consultation requests
-    const unsubscribe = subscribeToPharmacistIncoming(user.uid, (call) => {
-      setIncomingCall(call);
+    // Sync REAL availability from Firestore instead of assuming 'available'
+    const unsubscribeProfile = subscribeToPharmacistProfile(user.uid, (prof) => {
+      if (prof?.availability) {
+        setAvailability(prof.availability);
+      } else {
+        setAvailability('offline');
+      }
     });
 
     // Fetch history
     getConsultationHistory(user.uid, 'pharmacist').then(setConsultations);
 
-    return () => unsubscribe();
+    return () => unsubscribeProfile();
   }, [user]);
 
   const handleAvailabilityChange = async (newStatus: PharmacistAvailability) => {
@@ -56,31 +58,15 @@ export const PharmacistDashboard: React.FC = () => {
       await setPharmacistAvailability(user.uid, newStatus);
       setAvailability(newStatus);
       toast.success(`Status updated to ${newStatus}`);
+
+      if (newStatus === 'available') {
+        const displayName = userProfile?.displayName || user.displayName || 'Licensed Pharmacist';
+        await tryClaimWaitingConsultation(user.uid, displayName);
+      }
     } catch {
       toast.error(t('common.errorMessage'));
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleAcceptCall = async (consultationId: string) => {
-    try {
-      await acceptConsultation(consultationId);
-      setIncomingCall(null);
-      navigate('/pharmacist/consultation', { state: { consultationId } });
-    } catch (e) {
-      console.error('Accept call error:', e);
-    }
-  };
-
-  const handleRejectCall = async (consultationId: string) => {
-    if (!user) return;
-    try {
-      await rejectConsultation(consultationId, user.uid);
-      setIncomingCall(null);
-      toast('Call passed to next available pharmacist');
-    } catch (e) {
-      console.error('Reject call error:', e);
     }
   };
 
@@ -91,6 +77,34 @@ export const PharmacistDashboard: React.FC = () => {
 
   return (
     <div className="flex flex-col gap-8 text-start">
+      {/* Offline Warning Banner so pharmacist always knows why calls wouldn't arrive */}
+      {availability !== 'available' && (
+        <div className="rounded-2xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <AlertCircle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+            <div>
+              <h3 className="text-sm font-bold text-amber-900 dark:text-amber-200">
+                {availability === 'offline'
+                  ? 'أنت غير متصل حالياً (Offline) — لن تصلك مكالمات العملاء'
+                  : 'حالتك الآن مشغول (Busy) — لن تصلك مكالمات جديدة'}
+              </h3>
+              <p className="text-xs text-amber-700 dark:text-amber-300/80 mt-0.5">
+                قم بتفعيل حالة &quot;Available / متاح&quot; لاستقبال طلبات الاستشارة الحية تلقائياً.
+              </p>
+            </div>
+          </div>
+          <Button
+            size="sm"
+            loading={loading}
+            onClick={() => handleAvailabilityChange('available')}
+            icon={PhoneCall}
+            className="bg-emerald-600 hover:bg-emerald-700 text-white shrink-0"
+          >
+            تفعيل متاح الآن / Go Available
+          </Button>
+        </div>
+      )}
+
       {/* Welcome & Availability Banner */}
       <div className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 sm:p-8 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div>
@@ -179,15 +193,6 @@ export const PharmacistDashboard: React.FC = () => {
           </Button>
         </div>
       </div>
-
-      {/* Floating Incoming Ringing Call Notification */}
-      {incomingCall && (
-        <IncomingCallNotification
-          consultation={incomingCall}
-          onAccept={handleAcceptCall}
-          onReject={handleRejectCall}
-        />
-      )}
     </div>
   );
 };

@@ -1,25 +1,20 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { doc, getDoc, collection, query, where, getDocs } from 'firebase/firestore';
+import { db } from '@/services/firebase';
 import {
-  Video,
-  User,
-  Save,
-  ShoppingBag,
   Sparkles,
-  Search,
   Plus,
-  PhoneOff,
   ClipboardList,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import {
-  endConsultation,
   addConsultationNotes,
   subscribeToConsultation,
 } from '@/services/consultations';
 import { getProducts } from '@/services/products';
-import type { Consultation, Product } from '@/types';
+import type { Consultation, CustomerProfile, Product } from '@/types';
 import AudioCallInterface from '@/components/consultation/AudioCallInterface';
 import CustomerInfo from '@/components/pharmacist/CustomerInfo';
 import ConsultationNotes from '@/components/pharmacist/ConsultationNotes';
@@ -33,22 +28,63 @@ export const ConsultationRoom: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
 
-  const consultationId = (location.state as { consultationId?: string })?.consultationId;
+  const initialConsultationId = (location.state as { consultationId?: string })?.consultationId;
+  const [resolvedConsultationId, setResolvedConsultationId] = useState<string | undefined>(
+    initialConsultationId
+  );
   const [activeConsultation, setActiveConsultation] = useState<Consultation | null>(null);
+  const [customerProfile, setCustomerProfile] = useState<CustomerProfile | null>(null);
   const [storeProducts, setStoreProducts] = useState<Product[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [recommendedProducts, setRecommendedProducts] = useState<Product[]>([]);
 
   useEffect(() => {
+    if (initialConsultationId) {
+      setResolvedConsultationId(initialConsultationId);
+    } else if (user) {
+      // Recover active inCall consultation if pharmacist navigated or refreshed directly
+      const activeQ = query(
+        collection(db, 'consultations'),
+        where('pharmacistId', '==', user.uid),
+        where('status', '==', 'inCall')
+      );
+      getDocs(activeQ)
+        .then((snap) => {
+          if (!snap.empty) {
+            setResolvedConsultationId(snap.docs[0].id);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [initialConsultationId, user]);
+
+  useEffect(() => {
     getProducts({ pageSize: 20 }).then((res) => setStoreProducts(res.products));
 
-    if (consultationId) {
-      const unsubscribe = subscribeToConsultation(consultationId, (data) => {
+    if (resolvedConsultationId) {
+      const unsubscribe = subscribeToConsultation(resolvedConsultationId, (data) => {
         setActiveConsultation(data);
       });
       return () => unsubscribe();
     }
-  }, [consultationId]);
+  }, [resolvedConsultationId]);
+
+  // Fetch real customer skin profile when consultation loads
+  useEffect(() => {
+    if (!activeConsultation?.customerId) {
+      setCustomerProfile(null);
+      return;
+    }
+    getDoc(doc(db, 'customerProfiles', activeConsultation.customerId))
+      .then((snap) => {
+        if (snap.exists()) {
+          setCustomerProfile(snap.data() as CustomerProfile);
+        } else {
+          setCustomerProfile(null);
+        }
+      })
+      .catch(() => setCustomerProfile(null));
+  }, [activeConsultation?.customerId]);
 
   const handleSaveNotes = async (notes: string) => {
     if (!activeConsultation) {
@@ -112,15 +148,10 @@ export const ConsultationRoom: React.FC = () => {
 
         {/* Right Column: Customer Info & Product Recommendation Tool */}
         <div className="flex flex-col gap-6">
-          {/* Customer Skin Profile Preview */}
+          {/* Customer Skin Profile */}
           <CustomerInfo
-            customerName={activeConsultation?.customerName || 'Sarah Ahmed (Client)'}
-            profile={{
-              userId: 'preview',
-              skinType: 'combination',
-              skinConcerns: ['Hyperpigmentation', 'Dryness & Dehydration'],
-              allergies: ['Fragrance'],
-            }}
+            customerName={activeConsultation?.customerName || 'Waiting for active patient'}
+            profile={customerProfile}
           />
 
           {/* Search Store Products to Recommend */}

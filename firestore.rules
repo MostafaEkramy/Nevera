@@ -59,7 +59,10 @@ service cloud.firestore {
       // Registered user can submit application with 'pending' status
       allow create: if isOwner(userId) && request.resource.data.status == 'pending';
       // Pharmacist can update their own availability if approved; admin can update status and details
+      // In client-only prototype matchmaking, authenticated callers also mark an available pharmacist busy in a queue transaction.
       allow update: if (isOwner(userId) && resource.data.status == 'approved' &&
+                        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['availability', 'updatedAt']))
+                    || (isAuthenticated() && resource.data.status == 'approved' &&
                         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['availability', 'updatedAt']))
                     || isAdmin();
       allow delete: if isAdmin();

@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Loader2, UserCheck, AlertCircle, X, ShieldCheck, Sparkles } from 'lucide-react';
+import { Loader2, UserCheck, X, ShieldCheck } from 'lucide-react';
 import {
   subscribeToConsultation,
   cancelConsultationRequest,
+  attemptQueueAllocation,
 } from '@/services/consultations';
 import type { Consultation } from '@/types';
 import Button from '@/components/ui/Button';
@@ -22,6 +23,9 @@ export const ConsultationQueue: React.FC<ConsultationQueueProps> = ({
   const { t } = useTranslation();
   const [consultation, setConsultation] = useState<Consultation | null>(null);
   const [waitTimer, setWaitTimer] = useState(0);
+  const connectedRef = useRef(false);
+  const onConnectedRef = useRef(onConnected);
+  onConnectedRef.current = onConnected;
 
   useEffect(() => {
     const timer = setInterval(() => setWaitTimer((prev) => prev + 1), 1000);
@@ -30,16 +34,31 @@ export const ConsultationQueue: React.FC<ConsultationQueueProps> = ({
 
   useEffect(() => {
     if (!consultationId) return;
+    connectedRef.current = false;
 
     const unsubscribe = subscribeToConsultation(consultationId, (data) => {
       setConsultation(data);
-      if (data.status === 'inCall' || data.status === 'accepted') {
-        onConnected(data);
+      if ((data.status === 'inCall' || data.status === 'accepted') && !connectedRef.current) {
+        connectedRef.current = true;
+        onConnectedRef.current(data);
       }
     });
 
     return () => unsubscribe();
-  }, [consultationId, onConnected]);
+  }, [consultationId]);
+
+  // Periodically retry queue matching while waiting in case a pharmacist becomes available
+  useEffect(() => {
+    if (!consultationId) return;
+    const status = consultation?.status || 'waiting';
+    if (status !== 'waiting') return;
+
+    const retryInterval = setInterval(() => {
+      attemptQueueAllocation(consultationId).catch(() => {});
+    }, 3500);
+
+    return () => clearInterval(retryInterval);
+  }, [consultationId, consultation?.status]);
 
   const handleCancel = async () => {
     try {
@@ -90,8 +109,8 @@ export const ConsultationQueue: React.FC<ConsultationQueueProps> = ({
           {isRinging
             ? `${t('consultation.queue.connecting')} (${consultation?.pharmacistName})`
             : isNoPharmacists
-            ? 'Our licensed pharmacists are currently assisting other clients. You can remain in the queue or try again shortly.'
-            : t('consultation.queue.estimatedWait') + `: ~${Math.max(1, Math.ceil((60 - waitTimer) / 10))} min`}
+            ? 'Our licensed pharmacists are currently assisting other clients. We are still searching — you can remain in the queue or try again shortly.'
+            : t('consultation.queue.estimatedWait') + `: ~${Math.max(1, Math.ceil((60 - Math.min(waitTimer, 59)) / 10))} min`}
         </p>
 
         {/* Safety & Protocol Banner */}

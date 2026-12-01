@@ -33,6 +33,7 @@ export interface PharmacistProfile {
   specialization: string;
   yearsOfExperience: number;
   status: PharmacistStatus;
+  availability?: PharmacistAvailability;
   bio: string;
   approvedAt: string;
   rejectedReason: string;
@@ -151,6 +152,7 @@ export interface Consultation {
   duration: number;
   notes: string;
   recommendations: string[];
+  rejectedBy?: string[];
 }
 
 // ─── WebRTC Signaling ────────────────────────────────────────────────────────

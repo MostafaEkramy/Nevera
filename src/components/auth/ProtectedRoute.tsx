@@ -34,19 +34,29 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
       return <Navigate to="/unauthorized" replace />;
     }
 
-    // If pharmacist account is pending approval, restrict access to pharmacist dashboard
-    if (currentRole === 'pharmacist' && pharmacistProfile?.status === 'pending') {
+    // If pharmacist account is not yet approved, restrict access to pharmacist dashboard
+    if (currentRole === 'pharmacist' && pharmacistProfile?.status !== 'approved') {
+      const status = pharmacistProfile?.status || 'pending';
       return (
         <div className="min-h-[60vh] flex items-center justify-center p-6 text-center">
           <div className="max-w-md p-8 rounded-3xl bg-[var(--bg-surface)] border border-amber-200 shadow-xl flex flex-col items-center gap-4">
             <div className="w-16 h-16 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center font-bold text-xl">
-              ⏳
+              {status === 'rejected' || status === 'suspended' ? '⚠️' : '⏳'}
             </div>
             <h3 className="font-serif text-xl font-bold text-[var(--text-primary)]">
-              Application Under Review
+              {status === 'rejected'
+                ? 'Application Rejected'
+                : status === 'suspended'
+                ? 'Account Suspended'
+                : 'Application Under Review'}
             </h3>
             <p className="text-sm text-[var(--text-muted)] leading-relaxed">
-              Your pharmacist registration has been received. Our clinical administration team is verifying your license credentials. You will be notified once approved.
+              {status === 'rejected'
+                ? pharmacistProfile?.rejectedReason ||
+                  'Your pharmacist application was not approved by administration.'
+                : status === 'suspended'
+                ? 'Your clinical pharmacist account is currently suspended. Please contact administration.'
+                : 'Your pharmacist registration has been received. Our clinical administration team is verifying your license credentials. You will be notified once approved.'}
             </p>
           </div>
         </div>

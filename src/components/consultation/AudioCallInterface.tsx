@@ -1,9 +1,9 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Mic, MicOff, PhoneOff, Clock, Shield, AlertTriangle } from 'lucide-react';
 import { useWebRTC } from '@/hooks/useWebRTC';
 import { useAudioAnalyzer } from '@/hooks/useAudioAnalyzer';
-import { endConsultation } from '@/services/consultations';
+import { endConsultation, subscribeToConsultation } from '@/services/consultations';
 import { formatDuration } from '@/utils/helpers';
 import PharmacistAvatar from '@/components/avatar/PharmacistAvatar';
 import type { Consultation } from '@/types';
@@ -20,6 +20,10 @@ export const AudioCallInterface: React.FC<AudioCallInterfaceProps> = ({
   onCallEnded,
 }) => {
   const { t } = useTranslation();
+  const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
+  const endedHandledRef = useRef(false);
+  const onCallEndedRef = useRef(onCallEnded);
+  onCallEndedRef.current = onCallEnded;
 
   const {
     localStream,
@@ -36,19 +40,47 @@ export const AudioCallInterface: React.FC<AudioCallInterfaceProps> = ({
     autoStart: true,
   });
 
+  // Play remote peer audio through speakers
+  useEffect(() => {
+    const audioEl = remoteAudioRef.current;
+    if (audioEl && remoteStream) {
+      audioEl.srcObject = remoteStream;
+      audioEl.play().catch((err) => {
+        console.warn('Audio autoplay delayed until user gesture:', err);
+      });
+    }
+  }, [remoteStream]);
+
+  // Listen if the other party ended the consultation
+  useEffect(() => {
+    const unsubscribe = subscribeToConsultation(consultation.id, (updated) => {
+      if (
+        (updated.status === 'ended' || updated.status === 'cancelled') &&
+        !endedHandledRef.current
+      ) {
+        endedHandledRef.current = true;
+        endCall();
+        onCallEndedRef.current();
+      }
+    });
+    return () => unsubscribe();
+  }, [consultation.id, endCall]);
+
   // Audio analyzer hooks: customer analyzes remote stream (pharmacist voice) to animate avatar
   // pharmacist analyzes own local stream to preview mouth movement
   const streamToAnalyze = role === 'caller' ? remoteStream || localStream : localStream;
   const { audioLevel } = useAudioAnalyzer(streamToAnalyze);
 
   const handleEndCall = async () => {
+    if (endedHandledRef.current) return;
+    endedHandledRef.current = true;
     endCall();
     try {
       await endConsultation(consultation.id, callDuration);
     } catch (e) {
       console.warn('Error ending consultation:', e);
     }
-    onCallEnded();
+    onCallEndedRef.current();
   };
 
   const displayName =
@@ -58,6 +90,9 @@ export const AudioCallInterface: React.FC<AudioCallInterfaceProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-6 bg-stone-950/85 backdrop-blur-lg animate-fade-in overflow-hidden">
+      {/* Hidden audio output element for remote WebRTC stream */}
+      <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
+
       <div className="relative w-full max-w-4xl h-[92vh] max-h-[850px] rounded-3xl bg-[var(--bg-surface)] border border-burgundy-primary/40 shadow-2xl flex flex-col overflow-hidden text-start">
         {/* Call Top Header */}
         <div className="px-6 py-4 border-b border-[var(--border-subtle)] bg-[var(--bg-muted)]/30 flex items-center justify-between z-10">

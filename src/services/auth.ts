@@ -66,6 +66,7 @@ export async function registerUser(
       specialization: extraData?.specialization || 'Dermatological Skincare',
       yearsOfExperience: Number(extraData?.yearsOfExperience) || 0,
       status: 'pending',
+      availability: 'offline',
       bio: '',
       approvedAt: '',
       rejectedReason: '',
