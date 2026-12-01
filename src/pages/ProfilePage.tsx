@@ -105,10 +105,10 @@ export const ProfilePage: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 p-1 rounded-2xl bg-stone-100 dark:bg-stone-900 border border-[var(--border-color)]">
+        <div className="flex items-center gap-2 p-1 rounded-2xl bg-stone-100 dark:bg-stone-900 border border-[var(--border-color)] w-full sm:w-auto overflow-x-auto no-scrollbar">
           <button
             onClick={() => setActiveTab('personal')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
               activeTab === 'personal'
                 ? 'bg-[var(--bg-surface)] text-burgundy-primary dark:text-cream shadow-sm'
                 : 'text-[var(--text-muted)]'
@@ -118,7 +118,7 @@ export const ProfilePage: React.FC = () => {
           </button>
           <button
             onClick={() => setActiveTab('skin')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
               activeTab === 'skin'
                 ? 'bg-[var(--bg-surface)] text-burgundy-primary dark:text-cream shadow-sm'
                 : 'text-[var(--text-muted)]'
@@ -128,7 +128,7 @@ export const ProfilePage: React.FC = () => {
           </button>
           <button
             onClick={() => setActiveTab('routines')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
               activeTab === 'routines'
                 ? 'bg-[var(--bg-surface)] text-burgundy-primary dark:text-cream shadow-sm'
                 : 'text-[var(--text-muted)]'

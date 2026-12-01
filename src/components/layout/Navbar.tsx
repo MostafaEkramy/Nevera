@@ -74,25 +74,25 @@ export const Navbar: React.FC = () => {
           : 'bg-transparent py-4'
       )}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-between gap-2">
           {/* Logo & Brand Identity */}
           <Link
             to="/"
-            className="flex items-center gap-3 group focus:outline-none focus-visible:ring-2 focus-visible:ring-burgundy-primary rounded-xl p-1"
+            className="flex items-center gap-2 sm:gap-3 group focus:outline-none focus-visible:ring-2 focus-visible:ring-burgundy-primary rounded-xl p-1 min-w-0 shrink"
           >
-            <div className="relative w-11 h-11 rounded-full overflow-hidden border-2 border-burgundy-primary/30 group-hover:border-burgundy-primary transition-colors shadow-sm bg-cream">
+            <div className="relative w-9 h-9 sm:w-11 sm:h-11 rounded-full overflow-hidden border-2 border-burgundy-primary/30 group-hover:border-burgundy-primary transition-colors shadow-sm bg-cream shrink-0">
               <img
                 src={logoImg}
                 alt="NEVERA Ancient Egyptian Queen Logo"
                 className="w-full h-full object-cover object-center"
               />
             </div>
-            <div className="flex flex-col">
-              <span className="font-serif text-2xl font-bold tracking-wider text-gradient-burgundy">
+            <div className="flex flex-col min-w-0">
+              <span className="font-serif text-lg sm:text-2xl font-bold tracking-wider text-gradient-burgundy leading-tight truncate">
                 NEVERA
               </span>
-              <span className="text-[9px] uppercase tracking-widest text-burgundy-muted dark:text-burgundy-rose -mt-1 font-sans">
+              <span className="hidden min-[380px]:block text-[8px] sm:text-[9px] uppercase tracking-widest text-burgundy-muted dark:text-burgundy-rose -mt-0.5 font-sans whitespace-nowrap">
                 Haute Cosmetics
               </span>
             </div>
@@ -126,17 +126,17 @@ export const Navbar: React.FC = () => {
           </nav>
 
           {/* Utility Actions (Theme, Language, Cart, User) */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-1 sm:gap-2.5 shrink-0">
             {/* Theme Toggle */}
             <button
               onClick={toggleTheme}
               aria-label={t('common.theme.toggle')}
-              className="p-2 rounded-xl text-[var(--text-secondary)] hover:text-burgundy-primary hover:bg-burgundy-primary/10 transition-colors"
+              className="p-1.5 sm:p-2 rounded-xl text-[var(--text-secondary)] hover:text-burgundy-primary hover:bg-burgundy-primary/10 transition-colors"
             >
               {theme === 'dark' ? (
-                <Sun className="w-5 h-5 text-amber-400" />
+                <Sun className="w-4 h-4 sm:w-5 sm:h-5 text-amber-400" />
               ) : (
-                <Moon className="w-5 h-5" />
+                <Moon className="w-4 h-4 sm:w-5 sm:h-5" />
               )}
             </button>
 
@@ -144,9 +144,9 @@ export const Navbar: React.FC = () => {
             <button
               onClick={toggleLanguage}
               aria-label={t('common.language.toggle')}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)] hover:text-burgundy-primary hover:bg-burgundy-primary/10 transition-colors border border-[var(--border-subtle)]"
+              className="flex items-center gap-1 sm:gap-1.5 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)] hover:text-burgundy-primary hover:bg-burgundy-primary/10 transition-colors border border-[var(--border-subtle)]"
             >
-              <Globe className="w-3.5 h-3.5" />
+              <Globe className="w-3.5 h-3.5 hidden sm:inline" />
               <span>{language === 'en' ? 'عربي' : 'EN'}</span>
             </button>
 
@@ -154,11 +154,11 @@ export const Navbar: React.FC = () => {
             <Link
               to="/cart"
               aria-label={t('nav.cart')}
-              className="relative p-2 rounded-xl text-[var(--text-secondary)] hover:text-burgundy-primary hover:bg-burgundy-primary/10 transition-colors"
+              className="relative p-1.5 sm:p-2 rounded-xl text-[var(--text-secondary)] hover:text-burgundy-primary hover:bg-burgundy-primary/10 transition-colors"
             >
-              <ShoppingBag className="w-5 h-5" />
+              <ShoppingBag className="w-4 h-4 sm:w-5 sm:h-5" />
               {itemCount > 0 && (
-                <span className="absolute top-1 end-1 w-4 h-4 rounded-full bg-burgundy-primary text-white text-[10px] font-bold flex items-center justify-center animate-scale-in shadow-sm">
+                <span className="absolute top-0.5 end-0.5 w-4 h-4 rounded-full bg-burgundy-primary text-white text-[10px] font-bold flex items-center justify-center animate-scale-in shadow-sm">
                   {itemCount > 99 ? '99+' : itemCount}
                 </span>
               )}
@@ -180,7 +180,7 @@ export const Navbar: React.FC = () => {
               <div className="relative">
                 <button
                   onClick={() => setUserDropdownOpen((prev) => !prev)}
-                  className="flex items-center gap-2 p-1.5 rounded-xl border border-[var(--border-subtle)] hover:border-burgundy-primary/40 bg-[var(--bg-surface)] transition-all shadow-sm"
+                  className="flex items-center gap-1.5 sm:gap-2 p-1 sm:p-1.5 rounded-xl border border-[var(--border-subtle)] hover:border-burgundy-primary/40 bg-[var(--bg-surface)] transition-all shadow-sm"
                 >
                   <div className="w-7 h-7 rounded-full bg-burgundy-primary text-white flex items-center justify-center text-xs font-bold">
                     {userProfile?.displayName ? userProfile.displayName[0].toUpperCase() : 'U'}
@@ -193,7 +193,7 @@ export const Navbar: React.FC = () => {
                 {/* Dropdown Menu */}
                 {userDropdownOpen && (
                   <div
-                    className="absolute end-0 mt-2 w-52 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-color)] shadow-xl py-2 z-50 animate-scale-in text-start"
+                    className="absolute end-0 mt-2 w-56 max-w-[calc(100vw-1.5rem)] rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-color)] shadow-xl py-2 z-50 animate-scale-in text-start"
                     onClick={() => setUserDropdownOpen(false)}
                   >
                     <div className="px-4 py-2 border-b border-[var(--border-subtle)]">
@@ -265,7 +265,7 @@ export const Navbar: React.FC = () => {
                 )}
               </div>
             ) : (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2">
                 <Link
                   to="/login"
                   className="text-xs font-medium px-3 py-2 rounded-xl text-[var(--text-secondary)] hover:text-burgundy-primary transition-colors hidden sm:inline"
@@ -274,7 +274,7 @@ export const Navbar: React.FC = () => {
                 </Link>
                 <Link
                   to="/register"
-                  className="text-xs font-semibold px-3.5 py-2 rounded-xl bg-burgundy-primary text-white hover:bg-burgundy-wine transition-all shadow-sm"
+                  className="text-[11px] sm:text-xs font-semibold px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-burgundy-primary text-white hover:bg-burgundy-wine transition-all shadow-sm whitespace-nowrap"
                 >
                   {t('nav.register')}
                 </Link>
@@ -285,18 +285,18 @@ export const Navbar: React.FC = () => {
             <button
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               aria-label="Toggle navigation menu"
-              className="md:hidden p-2 rounded-xl text-[var(--text-secondary)] hover:text-burgundy-primary hover:bg-burgundy-primary/10 transition-colors"
+              className="md:hidden shrink-0 p-1.5 sm:p-2 rounded-xl text-[var(--text-secondary)] hover:text-burgundy-primary hover:bg-burgundy-primary/10 transition-colors"
             >
-              {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+              {mobileMenuOpen ? <X className="w-5 h-5 sm:w-6 sm:h-6" /> : <Menu className="w-5 h-5 sm:w-6 sm:h-6" />}
             </button>
           </div>
         </div>
       </div>
 
-      {/* Mobile Drawer (FOUR MAIN SECTIONS ONLY) */}
+      {/* Mobile Drawer (FOUR MAIN SECTIONS ONLY + Account Quick Links) */}
       {mobileMenuOpen && (
-        <div className="md:hidden fixed inset-x-0 top-full bg-[var(--bg-surface)] border-b border-[var(--border-color)] shadow-xl animate-slide-down">
-          <div className="px-6 py-6 flex flex-col gap-4">
+        <div className="md:hidden fixed inset-x-0 top-full max-h-[calc(100vh-4.5rem)] overflow-y-auto bg-[var(--bg-surface)] border-b border-[var(--border-color)] shadow-xl animate-slide-down">
+          <div className="px-5 py-5 flex flex-col gap-3">
             {navLinks.map((link) => {
               const isActive =
                 link.path === '/'
@@ -307,7 +307,7 @@ export const Navbar: React.FC = () => {
                   key={link.path}
                   to={link.path}
                   className={cn(
-                    'text-base font-medium py-2 px-3 rounded-xl transition-colors',
+                    'text-base font-medium py-2.5 px-3 rounded-xl transition-colors',
                     isActive
                       ? 'bg-burgundy-primary/10 text-burgundy-primary font-semibold'
                       : 'text-[var(--text-primary)] hover:bg-stone-100 dark:hover:bg-stone-800'
@@ -318,7 +318,49 @@ export const Navbar: React.FC = () => {
               );
             })}
 
-            {!user && (
+            {user ? (
+              <div className="pt-3 border-t border-[var(--border-subtle)] flex flex-col gap-2">
+                {isMasterAdmin && (
+                  <Link
+                    to="/admin"
+                    className="flex items-center gap-2 py-2.5 px-3 rounded-xl bg-burgundy-primary text-white font-semibold text-sm shadow-sm"
+                  >
+                    <LayoutDashboard className="w-4 h-4" />
+                    <span>Admin Panel</span>
+                  </Link>
+                )}
+                {isPharmacist && !isMasterAdmin && (
+                  <Link
+                    to="/pharmacist"
+                    className="flex items-center gap-2 py-2.5 px-3 rounded-xl bg-burgundy-primary/10 text-burgundy-primary font-semibold text-sm"
+                  >
+                    <LayoutDashboard className="w-4 h-4" />
+                    <span>{t('nav.dashboard')}</span>
+                  </Link>
+                )}
+                <Link
+                  to="/profile"
+                  className="flex items-center gap-2 py-2 px-3 rounded-xl text-sm text-[var(--text-secondary)] hover:bg-stone-100 dark:hover:bg-stone-800"
+                >
+                  <UserIcon className="w-4 h-4" />
+                  <span>{t('nav.profile')}</span>
+                </Link>
+                <Link
+                  to="/orders"
+                  className="flex items-center gap-2 py-2 px-3 rounded-xl text-sm text-[var(--text-secondary)] hover:bg-stone-100 dark:hover:bg-stone-800"
+                >
+                  <ClipboardList className="w-4 h-4" />
+                  <span>{t('nav.myOrders')}</span>
+                </Link>
+                <button
+                  onClick={logout}
+                  className="flex items-center gap-2 py-2 px-3 rounded-xl text-sm text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-start"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>{t('nav.logout')}</span>
+                </button>
+              </div>
+            ) : (
               <div className="pt-4 border-t border-[var(--border-subtle)] flex flex-col gap-2">
                 <Link
                   to="/login"

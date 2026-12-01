@@ -8,19 +8,19 @@ export const ConsultationIntro: React.FC = () => {
   const { t } = useTranslation();
 
   return (
-    <section className="py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
-      <div className="relative rounded-3xl overflow-hidden bg-gradient-to-br from-[#2E001B] via-[#4A002D] to-[#1E0012] text-white p-8 sm:p-14 lg:p-20 shadow-2xl">
+    <section className="py-14 sm:py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+      <div className="relative rounded-3xl overflow-hidden bg-gradient-to-br from-[#2E001B] via-[#4A002D] to-[#1E0012] text-white p-6 sm:p-14 lg:p-20 shadow-2xl">
         {/* Subtle Background Radial */}
         <div className="absolute top-0 end-0 w-96 h-96 rounded-full bg-burgundy-primary/30 blur-3xl pointer-events-none" />
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center text-start relative z-10">
-          <div className="flex flex-col gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 sm:gap-12 items-center text-start relative z-10">
+          <div className="flex flex-col gap-5 sm:gap-6">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md text-xs font-semibold text-burgundy-rose border border-white/15 w-fit">
               <Sparkles className="w-3.5 h-3.5" />
               <span>Core NEVERA Differentiator</span>
             </div>
 
-            <h2 className="font-serif text-3xl sm:text-5xl font-bold tracking-tight text-cream leading-tight">
+            <h2 className="font-serif text-2xl sm:text-5xl font-bold tracking-tight text-cream leading-tight">
               {t('home.consultation.title')}
             </h2>
 

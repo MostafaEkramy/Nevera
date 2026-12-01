@@ -161,7 +161,7 @@ export const PharmacistAvatar: React.FC<PharmacistAvatarProps> = ({
 }) => {
   return (
     <div
-      className={`relative w-full h-full min-h-[380px] rounded-3xl overflow-hidden bg-gradient-to-b from-[#250317] via-[#15020D] to-[#0A0106] border border-burgundy-primary/30 shadow-2xl flex flex-col ${
+      className={`relative w-full h-full min-h-[260px] sm:min-h-[380px] rounded-3xl overflow-hidden bg-gradient-to-b from-[#250317] via-[#15020D] to-[#0A0106] border border-burgundy-primary/30 shadow-2xl flex flex-col ${
         className || ''
       }`}
     >

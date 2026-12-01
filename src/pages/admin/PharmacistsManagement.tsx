@@ -85,12 +85,12 @@ export const PharmacistsManagement: React.FC = () => {
         </div>
 
         {/* Status Tabs */}
-        <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-stone-100 dark:bg-stone-900 border border-[var(--border-color)]">
+        <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-stone-100 dark:bg-stone-900 border border-[var(--border-color)] w-full sm:w-auto overflow-x-auto no-scrollbar">
           {(['pending', 'approved', 'suspended'] as const).map((tab) => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
-              className={`px-4 py-2 rounded-xl text-xs font-bold capitalize transition-all ${
+              className={`px-4 py-2 rounded-xl text-xs font-bold capitalize transition-all whitespace-nowrap ${
                 activeTab === tab
                   ? 'bg-burgundy-primary text-white shadow-sm'
                   : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'

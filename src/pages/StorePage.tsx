@@ -75,7 +75,7 @@ export const StorePage: React.FC = () => {
         </div>
 
         {/* Search & Sort Controls */}
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
           <SearchInput
             value={searchTerm}
             onChange={setSearchTerm}
@@ -83,12 +83,12 @@ export const StorePage: React.FC = () => {
             className="w-full sm:w-72"
           />
 
-          <ProductSort value={sortBy} onChange={setSortBy} />
+          <ProductSort value={sortBy} onChange={setSortBy} className="flex-1 sm:flex-initial" />
 
           {/* Mobile Filter Toggle Button */}
           <button
             onClick={() => setMobileFiltersOpen((prev) => !prev)}
-            className="lg:hidden p-2.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-burgundy-primary"
+            className="lg:hidden p-2.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-burgundy-primary shrink-0"
             aria-label="Toggle filters"
           >
             <SlidersHorizontal className="w-5 h-5" />

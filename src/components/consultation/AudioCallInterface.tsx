@@ -95,30 +95,30 @@ export const AudioCallInterface: React.FC<AudioCallInterfaceProps> = ({
 
       <div className="relative w-full max-w-4xl h-[92vh] max-h-[850px] rounded-3xl bg-[var(--bg-surface)] border border-burgundy-primary/40 shadow-2xl flex flex-col overflow-hidden text-start">
         {/* Call Top Header */}
-        <div className="px-6 py-4 border-b border-[var(--border-subtle)] bg-[var(--bg-muted)]/30 flex items-center justify-between z-10">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-burgundy-primary text-white flex items-center justify-center font-bold text-sm shadow">
+        <div className="px-4 py-3 sm:px-6 sm:py-4 border-b border-[var(--border-subtle)] bg-[var(--bg-muted)]/30 flex items-center justify-between gap-2 z-10">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-burgundy-primary text-white flex items-center justify-center font-bold text-sm shadow shrink-0">
               {displayName[0]?.toUpperCase()}
             </div>
-            <div>
-              <h3 className="font-serif text-base font-semibold text-[var(--text-primary)]">
+            <div className="min-w-0">
+              <h3 className="font-serif text-sm sm:text-base font-semibold text-[var(--text-primary)] truncate">
                 {displayName}
               </h3>
-              <p className="text-xs text-burgundy-primary dark:text-cream font-medium">
+              <p className="text-[11px] sm:text-xs text-burgundy-primary dark:text-cream font-medium truncate">
                 {role === 'caller' ? 'Clinical Skincare Pharmacist' : 'Skincare Consultation'}
               </p>
             </div>
           </div>
 
           {/* Call Duration Counter & Connection Pill */}
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--bg-surface)] border border-[var(--border-color)] text-xs font-semibold text-[var(--text-primary)] shadow-sm">
-              <Clock className="w-3.5 h-3.5 text-burgundy-primary dark:text-cream" />
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <div className="flex items-center gap-1 sm:gap-1.5 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-full bg-[var(--bg-surface)] border border-[var(--border-color)] text-[11px] sm:text-xs font-semibold text-[var(--text-primary)] shadow-sm">
+              <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-burgundy-primary dark:text-cream" />
               <span>{formatDuration(callDuration)}</span>
             </div>
 
             <span
-              className={`px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider ${
+              className={`px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full text-[10px] sm:text-[11px] font-bold uppercase tracking-wider ${
                 connectionState === 'connected'
                   ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
                   : 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 animate-pulse'

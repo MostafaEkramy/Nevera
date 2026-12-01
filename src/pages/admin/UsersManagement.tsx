@@ -60,12 +60,12 @@ export const UsersManagement: React.FC = () => {
         </div>
 
         {/* Role Tabs */}
-        <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-stone-100 dark:bg-stone-900 border border-[var(--border-color)]">
+        <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-stone-100 dark:bg-stone-900 border border-[var(--border-color)] w-full sm:w-auto overflow-x-auto no-scrollbar">
           {['all', 'customer', 'pharmacist', 'admin'].map((r) => (
             <button
               key={r}
               onClick={() => setRoleFilter(r)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold capitalize transition-all ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold capitalize transition-all whitespace-nowrap ${
                 roleFilter === r
                   ? 'bg-[var(--bg-surface)] text-burgundy-primary dark:text-cream shadow-sm'
                   : 'text-[var(--text-muted)]'

@@ -34,7 +34,7 @@ export const IncomingCallNotification: React.FC<IncomingCallNotificationProps> =
   }, [consultation.id, onReject]);
 
   return (
-    <div className="fixed bottom-6 end-6 z-50 max-w-sm w-full rounded-3xl bg-[var(--bg-surface)] border-2 border-burgundy-primary p-6 shadow-2xl animate-slide-up text-start">
+    <div className="fixed bottom-4 inset-x-4 sm:inset-x-auto sm:bottom-6 sm:end-6 z-50 sm:max-w-sm sm:w-full rounded-3xl bg-[var(--bg-surface)] border-2 border-burgundy-primary p-5 sm:p-6 shadow-2xl animate-slide-up text-start">
       <div className="flex items-center justify-between mb-4">
         <span className="px-2.5 py-0.5 rounded-full bg-burgundy-primary/10 text-burgundy-primary dark:text-cream text-[11px] font-bold uppercase tracking-wider animate-pulse flex items-center gap-1.5">
           <Sparkles className="w-3 h-3" />

@@ -39,7 +39,7 @@ export const AvailabilityToggle: React.FC<AvailabilityToggleProps> = ({
   ];
 
   return (
-    <div className="flex items-center gap-2 p-1.5 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)]">
+    <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:gap-2 p-1.5 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] w-full sm:w-auto">
       {statuses.map((st) => {
         const isSelected = currentStatus === st.key;
         const Icon = st.icon;
@@ -50,7 +50,7 @@ export const AvailabilityToggle: React.FC<AvailabilityToggleProps> = ({
             disabled={loading}
             onClick={() => onChange(st.key)}
             className={cn(
-              'flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all duration-200',
+              'flex-1 sm:flex-initial flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-xl text-xs font-semibold transition-all duration-200 whitespace-nowrap',
               isSelected
                 ? cn(st.color, 'shadow-sm')
                 : 'text-[var(--text-secondary)] hover:bg-stone-100 dark:hover:bg-stone-800'

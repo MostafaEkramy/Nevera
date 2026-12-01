@@ -9,15 +9,15 @@ export const HeroSection: React.FC = () => {
   const { t } = useTranslation();
 
   return (
-    <section className="relative min-h-[92vh] flex items-center justify-center overflow-hidden py-20 px-4 sm:px-6 lg:px-8">
+    <section className="relative min-h-[calc(100vh-5rem)] flex items-center justify-center overflow-hidden pt-8 pb-14 sm:py-20 px-4 sm:px-6 lg:px-8">
       {/* Background Luxury Ambient Glows */}
-      <div className="absolute top-1/4 start-1/4 w-96 h-96 rounded-full bg-burgundy-primary/20 blur-3xl pointer-events-none animate-float" />
-      <div className="absolute bottom-1/4 end-1/4 w-[30rem] h-[30rem] rounded-full bg-burgundy-wine/15 blur-3xl pointer-events-none" />
+      <div className="absolute top-1/4 start-1/4 w-72 sm:w-96 h-72 sm:h-96 rounded-full bg-burgundy-primary/20 blur-3xl pointer-events-none animate-float" />
+      <div className="absolute bottom-1/4 end-1/4 w-72 sm:w-[30rem] h-72 sm:h-[30rem] rounded-full bg-burgundy-wine/15 blur-3xl pointer-events-none" />
 
-      <div className="relative max-w-5xl mx-auto text-center flex flex-col items-center z-10">
+      <div className="relative max-w-5xl mx-auto text-center flex flex-col items-center z-10 w-full">
         {/* Brand Emblem / Ancient Egyptian Queen Logo with Burgundy border */}
-        <div className="relative mb-8 group">
-          <div className="w-28 h-28 sm:w-36 sm:h-36 rounded-full overflow-hidden border-4 border-burgundy-primary/40 p-1 bg-cream shadow-2xl transition-transform duration-500 group-hover:scale-105 group-hover:border-burgundy-primary">
+        <div className="relative mb-6 sm:mb-8 group">
+          <div className="w-24 h-24 sm:w-36 sm:h-36 rounded-full overflow-hidden border-4 border-burgundy-primary/40 p-1 bg-cream shadow-2xl transition-transform duration-500 group-hover:scale-105 group-hover:border-burgundy-primary">
             <img
               src={logoImg}
               alt="NEVERA Logo"
@@ -25,22 +25,22 @@ export const HeroSection: React.FC = () => {
             />
           </div>
           <div className="absolute -bottom-2 inset-x-0 flex justify-center">
-            <span className="px-3.5 py-1 rounded-full bg-burgundy-primary text-white text-[11px] font-bold uppercase tracking-widest shadow-md flex items-center gap-1.5 border border-burgundy-rose/40">
-              <Sparkles className="w-3 h-3 text-cream" />
+            <span className="px-3 sm:px-3.5 py-0.5 sm:py-1 rounded-full bg-burgundy-primary text-white text-[10px] sm:text-[11px] font-bold uppercase tracking-widest shadow-md flex items-center gap-1.5 border border-burgundy-rose/40 whitespace-nowrap">
+              <Sparkles className="w-3 h-3 text-cream shrink-0" />
               <span>Haute Cosmetics</span>
             </span>
           </div>
         </div>
 
         {/* Strong Headline */}
-        <h1 className="font-serif text-4xl sm:text-6xl lg:text-7xl font-bold tracking-tight text-[var(--text-primary)] max-w-4xl leading-[1.15] mb-6">
+        <h1 className="font-serif text-3xl sm:text-5xl lg:text-7xl font-bold tracking-tight text-[var(--text-primary)] max-w-4xl leading-[1.15] mb-4 sm:mb-6">
           <span className="text-gradient-burgundy block">
             {t('home.hero.title')}
           </span>
         </h1>
 
         {/* Descriptive Subtitle */}
-        <p className="text-base sm:text-xl text-[var(--text-secondary)] max-w-2xl mb-10 leading-relaxed font-sans">
+        <p className="text-sm sm:text-xl text-[var(--text-secondary)] max-w-2xl mb-8 sm:mb-10 leading-relaxed font-sans px-2">
           {t('home.hero.subtitle')}
         </p>
 
@@ -73,7 +73,7 @@ export const HeroSection: React.FC = () => {
         </div>
 
         {/* Trust Badges Bar */}
-        <div className="grid grid-cols-3 gap-6 sm:gap-12 mt-16 pt-8 border-t border-[var(--border-subtle)] text-xs text-[var(--text-muted)] w-full max-w-xl">
+        <div className="grid grid-cols-1 min-[420px]:grid-cols-3 gap-5 sm:gap-12 mt-12 sm:mt-16 pt-8 border-t border-[var(--border-subtle)] text-xs text-[var(--text-muted)] w-full max-w-xl">
           <div className="flex flex-col items-center gap-1">
             <span className="font-serif font-bold text-lg text-[var(--text-primary)]">100%</span>
             <span>Licensed Pharmacists</span>
