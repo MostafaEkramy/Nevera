@@ -276,13 +276,16 @@ export const INITIAL_PRODUCTS: Omit<Product, 'id'>[] = [
   },
 ];
 
-// Helper to seed initial store items if Firestore is completely empty
+// Helper to seed initial categories & brands only if Firestore collections are empty.
+// Products are managed exclusively in Firestore via the Admin Panel.
 export async function seedInitialStoreIfEmpty(): Promise<void> {
   try {
-    const productsSnap = await getDocs(query(collection(db, 'products'), limit(1)));
-    if (productsSnap.empty) {
-      console.log('Seeding initial NEVERA luxury products to Firestore...');
-      // Seed Categories
+    const [catsSnap, brandsSnap] = await Promise.all([
+      getDocs(query(collection(db, 'categories'), limit(1))),
+      getDocs(query(collection(db, 'brands'), limit(1))),
+    ]);
+
+    if (catsSnap.empty) {
       for (let i = 0; i < INITIAL_CATEGORIES.length; i++) {
         const cat = INITIAL_CATEGORIES[i];
         const catId = `cat_${i + 1}`;
@@ -291,24 +294,15 @@ export async function seedInitialStoreIfEmpty(): Promise<void> {
           id: catId,
         });
       }
+    }
 
-      // Seed Brands
+    if (brandsSnap.empty) {
       for (let i = 0; i < INITIAL_BRANDS.length; i++) {
         const br = INITIAL_BRANDS[i];
         const brandId = `brand_${i + 1}`;
         await setDoc(doc(db, 'brands', brandId), {
           ...br,
           id: brandId,
-        });
-      }
-
-      // Seed Products
-      for (let i = 0; i < INITIAL_PRODUCTS.length; i++) {
-        const p = INITIAL_PRODUCTS[i];
-        const pId = `prod_${i + 1}`;
-        await setDoc(doc(db, 'products', pId), {
-          ...p,
-          id: pId,
         });
       }
     }
@@ -334,30 +328,20 @@ export async function getProducts(options: GetProductsOptions = {}): Promise<{
   hasMore: boolean;
 }> {
   try {
-    const constraints = [where('active', '==', true)];
-
-    if (options.categoryId) {
-      constraints.push(where('categoryId', '==', options.categoryId));
-    }
-    if (options.brandId) {
-      constraints.push(where('brandId', '==', options.brandId));
-    }
-
-    const q = query(collection(db, 'products'), ...constraints);
+    // Single-field query so no composite index is required; filter category/brand in memory
+    const q = query(collection(db, 'products'), where('active', '==', true));
     const snap = await getDocs(q);
 
-    let list: Product[] = [];
-    if (!snap.empty) {
-      list = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Product, 'id'>) }));
-    } else {
-      // Fallback in case firestore hasn't been seeded yet or rules are restricted
-      list = INITIAL_PRODUCTS.map((p, idx) => ({ id: `prod_${idx + 1}`, ...p }));
-      if (options.categoryId) {
-        list = list.filter((p) => p.categoryId === options.categoryId);
-      }
-      if (options.brandId) {
-        list = list.filter((p) => p.brandId === options.brandId);
-      }
+    let list: Product[] = snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<Product, 'id'>),
+    }));
+
+    if (options.categoryId) {
+      list = list.filter((p) => p.categoryId === options.categoryId);
+    }
+    if (options.brandId) {
+      list = list.filter((p) => p.brandId === options.brandId);
     }
 
     // Client-side search & filtering for smooth search experiences
@@ -406,9 +390,8 @@ export async function getProducts(options: GetProductsOptions = {}): Promise<{
     };
   } catch (err) {
     console.error('Error fetching products:', err);
-    // Graceful fallback to initial products
     return {
-      products: INITIAL_PRODUCTS.map((p, idx) => ({ id: `prod_${idx + 1}`, ...p })),
+      products: [],
       hasMore: false,
     };
   }
@@ -423,10 +406,6 @@ export async function getProduct(id: string): Promise<Product | null> {
     }
   } catch (err) {
     console.error('Error getting product from Firestore:', err);
-  }
-  const fallback = INITIAL_PRODUCTS.find((_, idx) => `prod_${idx + 1}` === id);
-  if (fallback) {
-    return { id, ...fallback };
   }
   return null;
 }
