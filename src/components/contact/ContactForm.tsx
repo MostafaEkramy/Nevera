@@ -88,7 +88,7 @@ export const ContactForm: React.FC = () => {
           value={formData.name}
           onChange={(e) => setFormData({ ...formData, name: e.target.value })}
           error={errors.name}
-          placeholder="Sarah Ahmed"
+          placeholder={t('contact.form.name')}
         />
         <Input
           label={t('contact.form.email')}

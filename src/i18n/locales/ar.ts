@@ -306,7 +306,7 @@ const ar = {
     info: {
       title: 'معلومات الاتصال',
       address: 'العنوان',
-      addressValue: 'طريق التخصصي، الرياض، المملكة العربية السعودية',
+      addressValue: 'مصر',
       phone: 'الهاتف',
       phoneValue: '+20 10 62172618',
       email: 'البريد الإلكتروني',

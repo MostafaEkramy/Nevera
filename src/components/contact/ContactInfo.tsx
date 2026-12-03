@@ -1,7 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { MapPin, Phone, Mail, Clock } from 'lucide-react';
-import { InstagramIcon, TwitterIcon, FacebookIcon } from '@/components/ui/SocialIcons';
+import { InstagramIcon, FacebookIcon, WhatsAppIcon } from '@/components/ui/SocialIcons';
 import { CONTACT_CONFIG } from '@/utils/constants';
 import { useLanguage } from '@/contexts/LanguageContext';
 
@@ -93,15 +93,6 @@ export const ContactInfo: React.FC = () => {
             <InstagramIcon className="w-5 h-5" />
           </a>
           <a
-            href={CONTACT_CONFIG.socialLinks.twitter}
-            target="_blank"
-            rel="noreferrer"
-            aria-label="Twitter"
-            className="w-10 h-10 rounded-xl bg-stone-100 dark:bg-stone-800 flex items-center justify-center text-[var(--text-secondary)] hover:bg-burgundy-primary hover:text-white transition-colors"
-          >
-            <TwitterIcon className="w-5 h-5" />
-          </a>
-          <a
             href={CONTACT_CONFIG.socialLinks.facebook}
             target="_blank"
             rel="noreferrer"
@@ -109,6 +100,22 @@ export const ContactInfo: React.FC = () => {
             className="w-10 h-10 rounded-xl bg-stone-100 dark:bg-stone-800 flex items-center justify-center text-[var(--text-secondary)] hover:bg-burgundy-primary hover:text-white transition-colors"
           >
             <FacebookIcon className="w-5 h-5" />
+          </a>
+          <a
+            href={CONTACT_CONFIG.socialLinks.whatsapp}
+            target="_blank"
+            rel="noreferrer"
+            aria-label="WhatsApp"
+            className="w-10 h-10 rounded-xl bg-stone-100 dark:bg-stone-800 flex items-center justify-center text-[var(--text-secondary)] hover:bg-burgundy-primary hover:text-white transition-colors"
+          >
+            <WhatsAppIcon className="w-5 h-5" />
+          </a>
+          <a
+            href={`mailto:${CONTACT_CONFIG.email}`}
+            aria-label="Email"
+            className="w-10 h-10 rounded-xl bg-stone-100 dark:bg-stone-800 flex items-center justify-center text-[var(--text-secondary)] hover:bg-burgundy-primary hover:text-white transition-colors"
+          >
+            <Mail className="w-5 h-5" />
           </a>
         </div>
       </div>

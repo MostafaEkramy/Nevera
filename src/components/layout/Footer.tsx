@@ -1,8 +1,8 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { MapPin, Phone, Mail, Clock } from 'lucide-react';
-import { InstagramIcon, TwitterIcon, FacebookIcon } from '@/components/ui/SocialIcons';
+import { MapPin, Phone, Mail } from 'lucide-react';
+import { InstagramIcon, FacebookIcon, WhatsAppIcon } from '@/components/ui/SocialIcons';
 import { CONTACT_CONFIG } from '@/utils/constants';
 import { useLanguage } from '@/contexts/LanguageContext';
 import logoImg from '@/assets/logo.jpg';
@@ -44,15 +44,6 @@ export const Footer: React.FC = () => {
                 <InstagramIcon className="w-4 h-4" />
               </a>
               <a
-                href={CONTACT_CONFIG.socialLinks.twitter}
-                target="_blank"
-                rel="noreferrer"
-                aria-label="Twitter"
-                className="w-8 h-8 rounded-full bg-stone-800 flex items-center justify-center hover:bg-burgundy-primary hover:text-white transition-colors"
-              >
-                <TwitterIcon className="w-4 h-4" />
-              </a>
-              <a
                 href={CONTACT_CONFIG.socialLinks.facebook}
                 target="_blank"
                 rel="noreferrer"
@@ -60,6 +51,22 @@ export const Footer: React.FC = () => {
                 className="w-8 h-8 rounded-full bg-stone-800 flex items-center justify-center hover:bg-burgundy-primary hover:text-white transition-colors"
               >
                 <FacebookIcon className="w-4 h-4" />
+              </a>
+              <a
+                href={CONTACT_CONFIG.socialLinks.whatsapp}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="WhatsApp"
+                className="w-8 h-8 rounded-full bg-stone-800 flex items-center justify-center hover:bg-burgundy-primary hover:text-white transition-colors"
+              >
+                <WhatsAppIcon className="w-4 h-4" />
+              </a>
+              <a
+                href={`mailto:${CONTACT_CONFIG.email}`}
+                aria-label="Email"
+                className="w-8 h-8 rounded-full bg-stone-800 flex items-center justify-center hover:bg-burgundy-primary hover:text-white transition-colors"
+              >
+                <Mail className="w-4 h-4" />
               </a>
             </div>
           </div>
@@ -139,12 +146,6 @@ export const Footer: React.FC = () => {
               <div className="flex items-center gap-2.5">
                 <Mail className="w-4 h-4 text-burgundy-rose shrink-0" />
                 <span>{CONTACT_CONFIG.email}</span>
-              </div>
-              <div className="flex items-start gap-2.5">
-                <Clock className="w-4 h-4 text-burgundy-rose shrink-0 mt-0.5" />
-                <span>
-                  {isRTL ? CONTACT_CONFIG.workingHoursAr : CONTACT_CONFIG.workingHoursEn}
-                </span>
               </div>
             </div>
           </div>

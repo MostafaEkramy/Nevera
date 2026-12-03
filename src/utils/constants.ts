@@ -59,17 +59,17 @@ export const STUN_SERVERS = {
 
 export const DEFAULT_PAGE_SIZE = 12;
 
-// Documented placeholder configuration values for contact and support
+// Contact and support details
 export const CONTACT_CONFIG = {
-  addressEn: '123 Beauty Avenue, Riyadh, Saudi Arabia',
-  addressAr: 'طريق التخصصي، الرياض، المملكة العربية السعودية',
+  addressEn: 'Egypt',
+  addressAr: 'مصر',
   phone: '+20 10 62172618',
   email: 'mostafaekramymohamed@gmail.com',
   workingHoursEn: 'Sunday - Thursday: 9:00 AM - 6:00 PM',
   workingHoursAr: 'الأحد - الخميس: 9:00 صباحاً - 6:00 مساءً',
   socialLinks: {
     instagram: 'https://www.instagram.com/mustafa_ekramy1?igsh=OWJrbTc2ZjY1NnY4',
-    twitter: 'https://twitter.com/nevera_beauty',
     facebook: 'https://www.facebook.com/mostafs.ekramy?rdid=SQGz4nYSTRxrakaT&share_url=https%3A%2F%2Fwww.facebook.com%2Fshare%2F19ENrL1j6D%2F#',
+    whatsapp: 'https://wa.me/201062172618',
   },
 };

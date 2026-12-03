@@ -306,7 +306,7 @@ const en = {
     info: {
       title: 'Contact Information',
       address: 'Address',
-      addressValue: '123 Beauty Avenue, Riyadh, Saudi Arabia',
+      addressValue: 'Egypt',
       phone: 'Phone',
       phoneValue: '+20 10 62172618',
       email: 'Email',
