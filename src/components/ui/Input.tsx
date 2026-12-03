@@ -4,7 +4,6 @@ import { cn } from '@/utils/helpers';
 
 export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement | HTMLTextAreaElement> {
   label?: string;
-  labelClassName?: string;
   error?: string;
   icon?: LucideIcon;
   iconPosition?: 'start' | 'end';
@@ -16,7 +15,6 @@ export const Input = React.forwardRef<HTMLInputElement & HTMLTextAreaElement, In
   (
     {
       label,
-      labelClassName,
       error,
       icon: Icon,
       iconPosition = 'start',
@@ -38,10 +36,7 @@ export const Input = React.forwardRef<HTMLInputElement & HTMLTextAreaElement, In
         {label && (
           <label
             htmlFor={inputId}
-            className={cn(
-              'text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]',
-              labelClassName
-            )}
+            className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]"
           >
             {label}
             {props.required && <span className="text-rose-500 ms-1">*</span>}
