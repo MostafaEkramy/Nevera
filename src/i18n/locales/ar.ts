@@ -308,6 +308,7 @@ const ar = {
       address: 'العنوان',
       addressValue: 'مصر',
       phone: 'الهاتف',
+      whatsapp: 'واتساب',
       phoneValue: '+20 10 62172618',
       email: 'البريد الإلكتروني',
       emailValue: 'mostafaekramymohamed@gmail.com',

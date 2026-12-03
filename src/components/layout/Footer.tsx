@@ -35,15 +35,6 @@ export const Footer: React.FC = () => {
             </p>
             <div className="flex items-center gap-3 text-stone-400 mt-2">
               <a
-                href={CONTACT_CONFIG.socialLinks.instagram}
-                target="_blank"
-                rel="noreferrer"
-                aria-label="Instagram"
-                className="w-8 h-8 rounded-full bg-stone-800 flex items-center justify-center hover:bg-burgundy-primary hover:text-white transition-colors"
-              >
-                <InstagramIcon className="w-4 h-4" />
-              </a>
-              <a
                 href={CONTACT_CONFIG.socialLinks.facebook}
                 target="_blank"
                 rel="noreferrer"
@@ -51,6 +42,15 @@ export const Footer: React.FC = () => {
                 className="w-8 h-8 rounded-full bg-stone-800 flex items-center justify-center hover:bg-burgundy-primary hover:text-white transition-colors"
               >
                 <FacebookIcon className="w-4 h-4" />
+              </a>
+              <a
+                href={CONTACT_CONFIG.socialLinks.instagram}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="Instagram"
+                className="w-8 h-8 rounded-full bg-stone-800 flex items-center justify-center hover:bg-burgundy-primary hover:text-white transition-colors"
+              >
+                <InstagramIcon className="w-4 h-4" />
               </a>
               <a
                 href={CONTACT_CONFIG.socialLinks.whatsapp}

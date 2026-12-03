@@ -55,17 +55,21 @@ export const ContactForm: React.FC = () => {
 
   if (submitted) {
     return (
-      <div className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 sm:p-12 text-center flex flex-col items-center gap-4 shadow-sm">
-        <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400 flex items-center justify-center">
+      <div className="rounded-[2rem] border border-[#06483e] bg-[#030a08] p-8 sm:p-12 text-center flex flex-col items-center gap-4 shadow-[0_16px_50px_rgba(0,0,0,0.2)]">
+        <div className="w-16 h-16 rounded-full bg-[#05251f] text-[#00bfa5] flex items-center justify-center">
           <CheckCircle2 className="w-8 h-8" />
         </div>
-        <h3 className="font-serif text-2xl font-bold text-[var(--text-primary)]">
+        <h3 className="font-serif text-2xl font-bold text-white">
           {t('contact.form.sent')}
         </h3>
-        <p className="text-sm text-[var(--text-muted)] max-w-sm">
+        <p className="text-sm text-[#9aa9a5] max-w-sm">
           {t('contact.form.sentMessage')}
         </p>
-        <Button variant="outline" onClick={() => setSubmitted(false)}>
+        <Button
+          variant="outline"
+          onClick={() => setSubmitted(false)}
+          className="!border-[#00bfa5] !text-[#00bfa5] hover:!bg-[#00bfa5] hover:!text-[#02110e]"
+        >
           Send Another Message
         </Button>
       </div>
@@ -75,50 +79,54 @@ export const ContactForm: React.FC = () => {
   return (
     <form
       onSubmit={handleSubmit}
-      className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 sm:p-10 flex flex-col gap-5 text-start shadow-sm"
+      className="rounded-[2rem] border border-[#06483e] bg-[#030a08] p-6 sm:p-10 lg:p-12 flex flex-col gap-5 text-start shadow-[0_16px_50px_rgba(0,0,0,0.2)]"
     >
-      <h3 className="font-serif text-xl font-bold text-[var(--text-primary)]">
-        {t('contact.title')}
-      </h3>
-
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <Input
           label={t('contact.form.name')}
+          labelClassName="normal-case text-sm font-semibold tracking-normal text-white"
           required
           value={formData.name}
           onChange={(e) => setFormData({ ...formData, name: e.target.value })}
           error={errors.name}
           placeholder={t('contact.form.name')}
+          className="!h-[54px] !border-[#083f38] !bg-[#020706] !text-white placeholder:!text-[#83938f] focus:!border-[#00bfa5] focus:!ring-[#00bfa5]/25"
         />
         <Input
           label={t('contact.form.email')}
+          labelClassName="normal-case text-sm font-semibold tracking-normal text-white"
           required
           type="email"
           value={formData.email}
           onChange={(e) => setFormData({ ...formData, email: e.target.value })}
           error={errors.email}
-          placeholder="sarah@example.com"
+          placeholder={t('contact.form.email')}
+          className="!h-[54px] !border-[#083f38] !bg-[#020706] !text-white placeholder:!text-[#83938f] focus:!border-[#00bfa5] focus:!ring-[#00bfa5]/25"
         />
       </div>
 
       <Input
         label={t('contact.form.subject')}
+        labelClassName="normal-case text-sm font-semibold tracking-normal text-white"
         required
         value={formData.subject}
         onChange={(e) => setFormData({ ...formData, subject: e.target.value })}
         error={errors.subject}
-        placeholder="Product Inquiry / Consultation Follow-up"
+        placeholder={t('contact.form.subject')}
+        className="!h-[54px] !border-[#083f38] !bg-[#020706] !text-white placeholder:!text-[#83938f] focus:!border-[#00bfa5] focus:!ring-[#00bfa5]/25"
       />
 
       <Input
         label={t('contact.form.message')}
+        labelClassName="normal-case text-sm font-semibold tracking-normal text-white"
         required
         multiline
         rows={5}
         value={formData.message}
         onChange={(e) => setFormData({ ...formData, message: e.target.value })}
         error={errors.message}
-        placeholder="How can we assist you today?"
+        placeholder={t('contact.form.message')}
+        className="!min-h-[150px] !border-[#083f38] !bg-[#020706] !text-white placeholder:!text-[#83938f] focus:!border-[#00bfa5] focus:!ring-[#00bfa5]/25"
       />
 
       <Button
@@ -126,7 +134,9 @@ export const ContactForm: React.FC = () => {
         size="lg"
         loading={loading}
         icon={Send}
-        className="mt-2"
+        fullWidth
+        style={{ backgroundColor: '#00BFA5', color: '#02110E' }}
+        className="mt-2 h-16 rounded-full text-lg font-semibold shadow-[0_8px_24px_rgba(0,191,165,0.16)]"
       >
         {loading ? t('contact.form.sending') : t('contact.form.submit')}
       </Button>

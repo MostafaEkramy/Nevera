@@ -308,6 +308,7 @@ const en = {
       address: 'Address',
       addressValue: 'Egypt',
       phone: 'Phone',
+      whatsapp: 'WhatsApp',
       phoneValue: '+20 10 62172618',
       email: 'Email',
       emailValue: 'mostafaekramymohamed@gmail.com',
