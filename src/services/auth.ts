@@ -36,14 +36,18 @@ export async function registerUser(
   await updateFirebaseProfile(fbUser, { displayName });
 
   const isPrimaryAdmin = email.toLowerCase().trim() === PRIMARY_ADMIN_EMAIL;
-  const assignedRole: UserRole = isPrimaryAdmin ? 'admin' : role;
+  const safeRole: UserRole = isPrimaryAdmin
+    ? 'admin'
+    : role === 'pharmacist'
+    ? 'pharmacist'
+    : 'customer';
 
   const now = new Date().toISOString();
   const userData: User = {
     uid: fbUser.uid,
     email,
     displayName,
-    role: assignedRole,
+    role: safeRole,
     phone: extraData?.phone || '',
     photoURL: fbUser.photoURL || '',
     createdAt: now,
@@ -59,7 +63,7 @@ export async function registerUser(
   });
 
   // If pharmacist, create pending pharmacist profile
-  if (role === 'pharmacist') {
+  if (safeRole === 'pharmacist') {
     const pharmacistData: PharmacistProfile = {
       userId: fbUser.uid,
       licenseNumber: extraData?.licenseNumber || '',
@@ -79,7 +83,7 @@ export async function registerUser(
   }
 
   // If customer, initialize basic skin profile
-  if (role === 'customer') {
+  if (safeRole === 'customer') {
     await setDoc(doc(db, 'customerProfiles', fbUser.uid), {
       userId: fbUser.uid,
       skinType: 'normal',
@@ -110,12 +114,7 @@ export async function getUserProfile(uid: string): Promise<User | null> {
   try {
     const userDoc = await getDoc(doc(db, 'users', uid));
     if (userDoc.exists()) {
-      const u = userDoc.data() as User;
-      if (u.email?.toLowerCase().trim() === PRIMARY_ADMIN_EMAIL && u.role !== 'admin') {
-        u.role = 'admin';
-        updateDoc(doc(db, 'users', uid), { role: 'admin' }).catch(() => {});
-      }
-      return u;
+      return userDoc.data() as User;
     }
     return null;
   } catch (error) {
@@ -126,8 +125,8 @@ export async function getUserProfile(uid: string): Promise<User | null> {
 
 export async function updateUserProfile(uid: string, data: Partial<User>): Promise<void> {
   const userRef = doc(db, 'users', uid);
-  // Never allow updating role from client side directly
-  const { role: _role, ...safeData } = data as Record<string, unknown>;
+  // Never allow updating role or disabled status from client side directly
+  const { role: _role, disabled: _disabled, ...safeData } = data as Record<string, unknown>;
   await updateDoc(userRef, {
     ...safeData,
     updatedAt: serverTimestamp(),

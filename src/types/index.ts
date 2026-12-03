@@ -140,10 +140,17 @@ export type ConsultationStatus =
   | 'ended'
   | 'cancelled';
 
+export interface CustomerSkinSummary {
+  skinType: string;
+  skinConcerns: string[];
+  allergies: string[];
+}
+
 export interface Consultation {
   id: string;
   customerId: string;
   customerName: string;
+  customerSkinSummary?: CustomerSkinSummary;
   pharmacistId: string;
   pharmacistName: string;
   status: ConsultationStatus;

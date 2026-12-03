@@ -84,8 +84,9 @@ export const PharmacistIncomingCallListener: React.FC = () => {
   }, [user, userProfile?.displayName, isPharmacist, isApproved, availability, incomingCall]);
 
   // Play gentle subtle ringtone pulse when an incoming call is ringing
+  const incomingCallId = incomingCall?.id;
   useEffect(() => {
-    if (!incomingCall) return;
+    if (!incomingCallId) return;
 
     let audioCtx: AudioContext | null = null;
     const playChime = () => {
@@ -121,7 +122,7 @@ export const PharmacistIncomingCallListener: React.FC = () => {
         audioCtx.close().catch(() => {});
       }
     };
-  }, [incomingCall?.id]);
+  }, [incomingCallId]);
 
   const handleAcceptCall = useCallback(
     async (consultationId: string) => {

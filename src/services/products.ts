@@ -8,9 +8,7 @@ import {
   deleteDoc,
   query,
   where,
-  orderBy,
   limit,
-  startAfter,
   serverTimestamp,
   type DocumentSnapshot,
 } from 'firebase/firestore';

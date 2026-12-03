@@ -3,8 +3,8 @@ import {
   doc,
   getDoc,
   getDocs,
-  setDoc,
   updateDoc,
+  runTransaction,
   query,
   where,
   orderBy,
@@ -14,6 +14,18 @@ import { db } from './firebase';
 import type { Order, OrderStatus, CartItem, DeliveryInfo, OrderItem } from '@/types';
 import { generateOrderNumber } from '@/utils/helpers';
 
+/**
+ * ORDER MANAGEMENT SERVICE
+ *
+ * Uses a Firestore transaction to atomically verify product availability,
+ * compute prices from trusted Firestore product records, decrement stock,
+ * and persist the order.
+ *
+ * Security Note:
+ * In commercial production, order creation and stock reservation must run
+ * inside a trusted backend / Cloud Function using the Admin SDK so clients
+ * cannot write to product stock or craft order totals.
+ */
 export async function createOrder(
   userId: string,
   items: CartItem[],
@@ -23,75 +35,111 @@ export async function createOrder(
     throw new Error('Cart is empty');
   }
 
-  // 1. Validate items against Firestore product records
-  const validatedItems: OrderItem[] = [];
-  let calculatedSubtotal = 0;
-
-  for (const item of items) {
-    let price = item.product.price;
-    let name = item.product.name;
-    let nameAr = item.product.nameAr;
-    let image = item.product.images[0] || '';
-
-    try {
-      const productSnap = await getDoc(doc(db, 'products', item.product.id));
-      if (productSnap.exists()) {
-        const pData = productSnap.data();
-        if (pData.stock < item.quantity) {
-          throw new Error(
-            `Insufficient stock for "${pData.name}". Available: ${pData.stock}, requested: ${item.quantity}`
-          );
-        }
-        price = pData.price;
-        name = pData.name;
-        nameAr = pData.nameAr;
-        image = pData.images?.[0] || image;
-
-        // Decrement stock in Firestore
-        await updateDoc(doc(db, 'products', item.product.id), {
-          stock: Math.max(0, pData.stock - item.quantity),
-          updatedAt: serverTimestamp(),
-        });
-      }
-    } catch (e: unknown) {
-      console.warn('Direct product check skipped, using cart snapshot:', e);
-    }
-
-    validatedItems.push({
-      productId: item.product.id,
-      productName: name,
-      productNameAr: nameAr,
-      productImage: image,
-      price,
-      quantity: item.quantity,
-    });
-
-    calculatedSubtotal += price * item.quantity;
+  if (
+    !customerInfo.fullName?.trim() ||
+    !customerInfo.phone?.trim() ||
+    !customerInfo.address?.trim() ||
+    !customerInfo.city?.trim()
+  ) {
+    throw new Error('Complete delivery details are required');
   }
 
-  // 2. Generate unique order doc
+  // Merge duplicate product lines and validate positive integer quantities
+  const quantityByProductId = new Map<string, number>();
+  for (const item of items) {
+    const qty = Number(item.quantity);
+    if (!Number.isInteger(qty) || qty < 1) {
+      throw new Error(`Invalid quantity for "${item.product.name}"`);
+    }
+    quantityByProductId.set(
+      item.product.id,
+      (quantityByProductId.get(item.product.id) || 0) + qty
+    );
+  }
+
   const orderRef = doc(collection(db, 'orders'));
   const orderNumber = generateOrderNumber();
   const now = new Date().toISOString();
 
-  const newOrder: Order = {
-    id: orderRef.id,
-    userId,
-    items: validatedItems,
-    status: 'pending',
-    customerInfo,
-    subtotal: calculatedSubtotal,
-    total: calculatedSubtotal, // No hidden fees/payments
-    notes: customerInfo.notes || '',
-    createdAt: now,
-    updatedAt: now,
-  };
+  await runTransaction(db, async (tx) => {
+    const productIds = Array.from(quantityByProductId.keys());
+    const productRefs = productIds.map((id) => doc(db, 'products', id));
 
-  await setDoc(orderRef, {
-    ...newOrder,
-    orderNumber,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
+    // All reads must happen before any writes in a Firestore transaction
+    const productSnaps = await Promise.all(productRefs.map((ref) => tx.get(ref)));
+
+    const validatedItems: OrderItem[] = [];
+    let calculatedSubtotal = 0;
+
+    for (let i = 0; i < productIds.length; i++) {
+      const productId = productIds[i];
+      const requestedQty = quantityByProductId.get(productId)!;
+      const productSnap = productSnaps[i];
+
+      if (!productSnap.exists()) {
+        throw new Error(`Product "${productId}" is no longer available in store`);
+      }
+
+      const pData = productSnap.data();
+      if (pData.active === false) {
+        throw new Error(`Product "${pData.name}" is currently unavailable`);
+      }
+
+      const currentStock = Number(pData.stock ?? 0);
+      if (currentStock < requestedQty) {
+        throw new Error(
+          `Insufficient stock for "${pData.name}". Available: ${currentStock}, requested: ${requestedQty}`
+        );
+      }
+
+      const unitPrice = Number(pData.price);
+      if (!Number.isFinite(unitPrice) || unitPrice <= 0) {
+        throw new Error(`Invalid price record for "${pData.name}"`);
+      }
+
+      validatedItems.push({
+        productId,
+        productName: pData.name || '',
+        productNameAr: pData.nameAr || '',
+        productImage: pData.images?.[0] || '',
+        price: unitPrice,
+        quantity: requestedQty,
+      });
+
+      calculatedSubtotal += unitPrice * requestedQty;
+
+      // Atomically decrement stock inside the same transaction
+      tx.update(productRefs[i], {
+        stock: currentStock - requestedQty,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    const newOrder: Order = {
+      id: orderRef.id,
+      userId,
+      items: validatedItems,
+      status: 'pending',
+      customerInfo: {
+        fullName: customerInfo.fullName.trim(),
+        phone: customerInfo.phone.trim(),
+        address: customerInfo.address.trim(),
+        city: customerInfo.city.trim(),
+        notes: customerInfo.notes?.trim() || '',
+      },
+      subtotal: calculatedSubtotal,
+      total: calculatedSubtotal,
+      notes: customerInfo.notes?.trim() || '',
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    tx.set(orderRef, {
+      ...newOrder,
+      orderNumber,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
   });
 
   return orderRef.id;

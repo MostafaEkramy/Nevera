@@ -47,12 +47,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const fetchProfiles = async (uid: string) => {
     try {
-      // 1. Fetch user document
-      const userSnap = await getDoc(doc(db, 'users', uid));
+      // 1. Fetch user document & check optional Custom Claims
+      const [userSnap, tokenResult] = await Promise.all([
+        getDoc(doc(db, 'users', uid)),
+        auth.currentUser?.getIdTokenResult().catch(() => null),
+      ]);
+
       if (userSnap.exists()) {
         const uData = userSnap.data() as User;
-        // Automatically grant admin role to the primary admin email
-        if (uData.email?.toLowerCase().trim() === 'nevera@gmail.com') {
+        if (
+          tokenResult?.claims?.admin === true ||
+          uData.email?.toLowerCase().trim() === 'nevera@gmail.com'
+        ) {
           uData.role = 'admin';
         }
         setUserProfile(uData);
@@ -70,7 +76,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
         }
       } else {
-        // If user document does not exist yet in Firestore, provision admin if email matches
         const currentEmail = auth.currentUser?.email?.toLowerCase().trim();
         if (currentEmail === 'nevera@gmail.com') {
           setUserProfile({

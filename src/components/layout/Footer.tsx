@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { MapPin, Phone, Mail, Clock, Sparkles } from 'lucide-react';
+import { MapPin, Phone, Mail, Clock } from 'lucide-react';
 import { InstagramIcon, TwitterIcon, FacebookIcon } from '@/components/ui/SocialIcons';
 import { CONTACT_CONFIG } from '@/utils/constants';
 import { useLanguage } from '@/contexts/LanguageContext';

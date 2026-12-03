@@ -1,14 +1,15 @@
 import type { OrderStatus, ConsultationStatus } from '@/types';
 
 export function formatPrice(amount: number, locale = 'en'): string {
+  const num = Number(amount) || 0;
   try {
-    return new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-US', {
-      style: 'currency',
-      currency: 'EGP',
+    const formatted = new Intl.NumberFormat('en-US', {
+      minimumFractionDigits: 2,
       maximumFractionDigits: 2,
-    }).format(amount);
+    }).format(num);
+    return locale === 'ar' ? `${formatted} ج.م` : `${formatted} EGP`;
   } catch {
-    return `${amount.toFixed(2)} EGP`;
+    return locale === 'ar' ? `${num.toFixed(2)} ج.م` : `${num.toFixed(2)} EGP`;
   }
 }
 

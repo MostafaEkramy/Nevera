@@ -43,7 +43,8 @@ export interface QueueAllocationResult {
 
 export async function requestConsultation(
   customerId: string,
-  customerName: string
+  customerName: string,
+  customerSkinSummary?: { skinType: string; skinConcerns: string[]; allergies: string[] }
 ): Promise<string> {
   const consultRef = doc(collection(db, 'consultations'));
   const now = new Date().toISOString();
@@ -52,6 +53,7 @@ export async function requestConsultation(
     id: consultRef.id,
     customerId,
     customerName,
+    ...(customerSkinSummary ? { customerSkinSummary } : {}),
     pharmacistId: '',
     pharmacistName: '',
     status: 'waiting',

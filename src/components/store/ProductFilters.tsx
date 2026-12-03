@@ -1,9 +1,8 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { Filter, X, RotateCcw } from 'lucide-react';
+import { Filter, RotateCcw } from 'lucide-react';
 import type { Category, Brand } from '@/types';
 import { useLanguage } from '@/contexts/LanguageContext';
-import Button from '@/components/ui/Button';
 
 export interface ProductFiltersProps {
   categories: Category[];

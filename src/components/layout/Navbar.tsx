@@ -12,7 +12,6 @@ import {
   LogOut,
   LayoutDashboard,
   ClipboardList,
-  Sparkles,
 } from 'lucide-react';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -59,18 +58,12 @@ export const Navbar: React.FC = () => {
     user?.email?.toLowerCase().trim() === 'nevera@gmail.com' || userProfile?.role === 'admin';
   const isPharmacist = userProfile?.role === 'pharmacist';
 
-  const getDashboardPath = () => {
-    if (isMasterAdmin) return '/admin';
-    if (isPharmacist) return '/pharmacist';
-    return '/profile';
-  };
-
   return (
     <header
       className={cn(
         'fixed top-0 inset-x-0 z-40 transition-all duration-300',
-        isScrolled
-          ? 'bg-[var(--bg-surface)]/90 backdrop-blur-md shadow-sm border-b border-[var(--border-subtle)] py-3'
+        isScrolled || mobileMenuOpen
+          ? 'bg-[var(--bg-surface)]/95 backdrop-blur-md shadow-sm border-b border-[var(--border-subtle)] py-3'
           : 'bg-transparent py-4'
       )}
     >
@@ -295,7 +288,7 @@ export const Navbar: React.FC = () => {
 
       {/* Mobile Drawer (FOUR MAIN SECTIONS ONLY + Account Quick Links) */}
       {mobileMenuOpen && (
-        <div className="md:hidden fixed inset-x-0 top-full max-h-[calc(100vh-4.5rem)] overflow-y-auto bg-[var(--bg-surface)] border-b border-[var(--border-color)] shadow-xl animate-slide-down">
+        <div className="md:hidden absolute inset-x-0 top-full max-h-[calc(100vh-4.5rem)] overflow-y-auto bg-[var(--bg-surface)] border-b border-[var(--border-color)] shadow-xl animate-slide-down">
           <div className="px-5 py-5 flex flex-col gap-3">
             {navLinks.map((link) => {
               const isActive =

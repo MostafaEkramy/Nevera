@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { doc, getDoc, collection, query, where, getDocs } from 'firebase/firestore';
+import { collection, query, where, getDocs } from 'firebase/firestore';
 import { db } from '@/services/firebase';
 import {
   Sparkles,
@@ -42,7 +42,6 @@ export const ConsultationRoom: React.FC = () => {
   const [activeConsultation, setActiveConsultation] = useState<Consultation | null>(null);
   const [ringingCall, setRingingCall] = useState<Consultation | null>(null);
   const [waitingQueue, setWaitingQueue] = useState<Consultation[]>([]);
-  const [customerProfile, setCustomerProfile] = useState<CustomerProfile | null>(null);
   const [storeProducts, setStoreProducts] = useState<Product[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [recommendedProducts, setRecommendedProducts] = useState<Product[]>([]);
@@ -84,22 +83,15 @@ export const ConsultationRoom: React.FC = () => {
     }
   }, [resolvedConsultationId]);
 
-  // Fetch real customer skin profile when consultation loads
-  useEffect(() => {
-    if (!activeConsultation?.customerId) {
-      setCustomerProfile(null);
-      return;
-    }
-    getDoc(doc(db, 'customerProfiles', activeConsultation.customerId))
-      .then((snap) => {
-        if (snap.exists()) {
-          setCustomerProfile(snap.data() as CustomerProfile);
-        } else {
-          setCustomerProfile(null);
-        }
-      })
-      .catch(() => setCustomerProfile(null));
-  }, [activeConsultation?.customerId]);
+  // Read patient skin summary directly from the assigned consultation (least-privilege)
+  const customerProfile: CustomerProfile | null = activeConsultation?.customerSkinSummary
+    ? {
+        userId: activeConsultation.customerId,
+        skinType: activeConsultation.customerSkinSummary.skinType,
+        skinConcerns: activeConsultation.customerSkinSummary.skinConcerns,
+        allergies: activeConsultation.customerSkinSummary.allergies,
+      }
+    : null;
 
   const handleAcceptCall = async (consultationId: string) => {
     if (!user) return;

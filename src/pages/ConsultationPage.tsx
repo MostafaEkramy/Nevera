@@ -6,10 +6,7 @@ import {
   Sparkles,
   ShieldCheck,
   Award,
-  Clock,
   Heart,
-  Video,
-  CheckCircle2,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { requestConsultation } from '@/services/consultations';
@@ -22,7 +19,7 @@ import toast from 'react-hot-toast';
 export const ConsultationPage: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { user, userProfile } = useAuth();
+  const { user, userProfile, customerProfile } = useAuth();
 
   const [activeConsultationId, setActiveConsultationId] = useState<string | null>(null);
   const [activeConsultation, setActiveConsultation] = useState<Consultation | null>(null);
@@ -40,7 +37,14 @@ export const ConsultationPage: React.FC = () => {
     setRequesting(true);
     try {
       const customerName = userProfile?.displayName || user.email?.split('@')[0] || 'Client';
-      const cId = await requestConsultation(user.uid, customerName);
+      const skinSummary = customerProfile
+        ? {
+            skinType: customerProfile.skinType || 'normal',
+            skinConcerns: customerProfile.skinConcerns || [],
+            allergies: customerProfile.allergies || [],
+          }
+        : undefined;
+      const cId = await requestConsultation(user.uid, customerName, skinSummary);
       setActiveConsultationId(cId);
       setInQueue(true);
       toast.success(t('toast.consultationRequested'));

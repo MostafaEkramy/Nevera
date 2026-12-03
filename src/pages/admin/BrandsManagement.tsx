@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Plus, Edit2, Trash2 } from 'lucide-react';
+import { Plus, Edit2, Trash2, Upload, X, Loader2 } from 'lucide-react';
 import { getBrands, createBrand, updateBrand, deleteBrand } from '@/services/admin';
 import type { Brand } from '@/types';
+import { compressImageToBase64 } from '@/utils/imageUpload';
 import Button from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
@@ -16,6 +17,7 @@ export const BrandsManagement: React.FC = () => {
   const [editingBrand, setEditingBrand] = useState<Brand | null>(null);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
 
   const [name, setName] = useState('');
   const [nameAr, setNameAr] = useState('');
@@ -33,7 +35,7 @@ export const BrandsManagement: React.FC = () => {
     setEditingBrand(null);
     setName('');
     setNameAr('');
-    setLogo('https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=200');
+    setLogo('');
     setModalOpen(true);
   };
 
@@ -45,8 +47,28 @@ export const BrandsManagement: React.FC = () => {
     setModalOpen(true);
   };
 
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingLogo(true);
+    try {
+      const compressed = await compressImageToBase64(file, 320, 0.75);
+      setLogo(compressed);
+      toast.success('تم ضغط ورفع الشعار بنجاح / Logo compressed & ready');
+    } catch {
+      toast.error('تعذر قراءة أو ضغط الصورة');
+    } finally {
+      setUploadingLogo(false);
+      e.target.value = '';
+    }
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!logo) {
+      toast.error('يرجى اختيار شعار الماركة من الجهاز / Please upload a brand logo');
+      return;
+    }
     try {
       if (editingBrand) {
         await updateBrand(editingBrand.id, { name, nameAr, logo });
@@ -151,12 +173,44 @@ export const BrandsManagement: React.FC = () => {
             value={nameAr}
             onChange={(e) => setNameAr(e.target.value)}
           />
-          <Input
-            label={t('admin.brands.logo')}
-            required
-            value={logo}
-            onChange={(e) => setLogo(e.target.value)}
-          />
+
+          <div className="flex flex-col gap-2">
+            <label className="text-xs font-semibold uppercase text-[var(--text-secondary)]">
+              {t('admin.brands.logo')}
+            </label>
+            <label className="flex items-center justify-center gap-2 p-4 rounded-xl border-2 border-dashed border-[var(--border-color)] hover:border-burgundy-primary cursor-pointer bg-[var(--bg-muted)]/30 transition-colors">
+              {uploadingLogo ? (
+                <Loader2 className="w-4 h-4 animate-spin text-burgundy-primary" />
+              ) : (
+                <Upload className="w-4 h-4 text-burgundy-primary" />
+              )}
+              <span className="text-xs font-medium text-[var(--text-secondary)]">
+                {uploadingLogo
+                  ? 'جاري ضغط الصورة...'
+                  : 'اختيار صورة الشعار من الجهاز أو المعرض'}
+              </span>
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handleLogoUpload}
+                className="hidden"
+              />
+            </label>
+
+            {logo && (
+              <div className="relative w-20 h-20 rounded-xl overflow-hidden border border-[var(--border-subtle)]">
+                <img src={logo} alt="Brand logo preview" className="w-full h-full object-cover" />
+                <button
+                  type="button"
+                  onClick={() => setLogo('')}
+                  className="absolute top-1 end-1 w-5 h-5 rounded-full bg-black/70 text-white flex items-center justify-center"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            )}
+          </div>
+
           <div className="pt-4 border-t border-[var(--border-subtle)] flex items-center justify-end gap-3">
             <Button variant="ghost" type="button" onClick={() => setModalOpen(false)}>
               {t('common.cancel')}

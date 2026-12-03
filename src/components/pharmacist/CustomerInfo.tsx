@@ -1,6 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { User, AlertCircle, Sparkles } from 'lucide-react';
+import { User, AlertCircle } from 'lucide-react';
 import type { CustomerProfile } from '@/types';
 
 export interface CustomerInfoProps {

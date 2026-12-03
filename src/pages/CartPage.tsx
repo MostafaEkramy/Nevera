@@ -6,7 +6,6 @@ import { useCart } from '@/contexts/CartContext';
 import CartItem from '@/components/cart/CartItem';
 import CartSummary from '@/components/cart/CartSummary';
 import EmptyState from '@/components/ui/EmptyState';
-import Button from '@/components/ui/Button';
 
 export const CartPage: React.FC = () => {
   const { t } = useTranslation();

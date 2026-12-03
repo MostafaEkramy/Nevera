@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Plus, Edit2, Trash2, Package, Sparkles } from 'lucide-react';
+import { Plus, Edit2, Trash2, Package, Sparkles, Upload, X, Loader2 } from 'lucide-react';
 import {
   getProducts,
   createProduct,
@@ -11,6 +11,7 @@ import {
 } from '@/services/products';
 import type { Product, Category, Brand } from '@/types';
 import { formatPrice } from '@/utils/helpers';
+import { compressImageToBase64 } from '@/utils/imageUpload';
 import { useLanguage } from '@/contexts/LanguageContext';
 import Button from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
@@ -43,7 +44,8 @@ export const ProductsManagement: React.FC = () => {
   const [stock, setStock] = useState<number>(10);
   const [categoryId, setCategoryId] = useState('');
   const [brandId, setBrandId] = useState('');
-  const [imageUrl, setImageUrl] = useState('');
+  const [images, setImages] = useState<string[]>([]);
+  const [uploadingImages, setUploadingImages] = useState(false);
   const [featured, setFeatured] = useState(false);
 
   const loadData = () => {
@@ -72,7 +74,7 @@ export const ProductsManagement: React.FC = () => {
     setStock(25);
     setCategoryId(categories[0]?.id || '');
     setBrandId(brands[0]?.id || '');
-    setImageUrl('https://images.unsplash.com/photo-1620916566398-39f1143ab7be?w=800');
+    setImages([]);
     setFeatured(false);
     setModalOpen(true);
   };
@@ -88,13 +90,40 @@ export const ProductsManagement: React.FC = () => {
     setStock(p.stock);
     setCategoryId(p.categoryId);
     setBrandId(p.brandId);
-    setImageUrl(p.images?.[0] || '');
+    setImages(p.images || []);
     setFeatured(p.featured);
     setModalOpen(true);
   };
 
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+
+    setUploadingImages(true);
+    try {
+      const compressedList = await Promise.all(
+        files.slice(0, 4).map((file) => compressImageToBase64(file, 800, 0.72))
+      );
+      setImages((prev) => [...prev, ...compressedList].slice(0, 4));
+      toast.success('تم ضغط ورفع الصور بنجاح / Images compressed & ready');
+    } catch {
+      toast.error('تعذر قراءة أو ضغط بعض الصور');
+    } finally {
+      setUploadingImages(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleRemoveImage = (idx: number) => {
+    setImages((prev) => prev.filter((_, i) => i !== idx));
+  };
+
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (images.length === 0) {
+      toast.error('يرجى رفع صورة واحدة على الأقل للمنتج / Please upload at least 1 product image');
+      return;
+    }
     try {
       const payload = {
         name,
@@ -106,7 +135,7 @@ export const ProductsManagement: React.FC = () => {
         stock: Number(stock),
         categoryId,
         brandId,
-        images: [imageUrl],
+        images,
         featured,
         active: true,
         updatedAt: new Date().toISOString(),
@@ -284,14 +313,14 @@ export const ProductsManagement: React.FC = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <Input
-              label={t('admin.products.price')}
+              label={`${t('admin.products.price')} (EGP / ج.م)`}
               type="number"
               required
               value={price}
               onChange={(e) => setPrice(Number(e.target.value))}
             />
             <Input
-              label={t('admin.products.originalPrice')}
+              label={`${t('admin.products.originalPrice')} (EGP / ج.م)`}
               type="number"
               value={originalPrice}
               onChange={(e) => setOriginalPrice(Number(e.target.value))}
@@ -341,13 +370,50 @@ export const ProductsManagement: React.FC = () => {
             </div>
           </div>
 
-          <Input
-            label="External Image URL"
-            value={imageUrl}
-            onChange={(e) => setImageUrl(e.target.value)}
-            placeholder="https://images.unsplash.com/..."
-            required
-          />
+          <div className="flex flex-col gap-2">
+            <label className="text-xs font-semibold uppercase text-[var(--text-secondary)]">
+              صور المنتج (رفع مضغوط من الجهاز أو المعرض) / Product Images
+            </label>
+            <label className="flex items-center justify-center gap-2 p-4 rounded-xl border-2 border-dashed border-[var(--border-color)] hover:border-burgundy-primary cursor-pointer bg-[var(--bg-muted)]/30 transition-colors">
+              {uploadingImages ? (
+                <Loader2 className="w-4 h-4 animate-spin text-burgundy-primary" />
+              ) : (
+                <Upload className="w-4 h-4 text-burgundy-primary" />
+              )}
+              <span className="text-xs font-medium text-[var(--text-secondary)]">
+                {uploadingImages
+                  ? 'جاري ضغط الصور وتجهيزها...'
+                  : 'اضغط لاختيار صورة أو أكثر من المعرض أو الديسكتوب (حد أقصى 4 صور)'}
+              </span>
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                onChange={handleImageUpload}
+                className="hidden"
+              />
+            </label>
+
+            {images.length > 0 && (
+              <div className="grid grid-cols-4 gap-2.5 pt-1">
+                {images.map((img, idx) => (
+                  <div
+                    key={idx}
+                    className="relative aspect-square rounded-xl overflow-hidden border border-[var(--border-subtle)] bg-stone-100"
+                  >
+                    <img src={img} alt={`Product ${idx + 1}`} className="w-full h-full object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveImage(idx)}
+                      className="absolute top-1 end-1 w-5 h-5 rounded-full bg-black/75 text-white flex items-center justify-center hover:bg-rose-600 transition-colors"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
 
           <label className="flex items-center gap-2 cursor-pointer pt-2">
             <input

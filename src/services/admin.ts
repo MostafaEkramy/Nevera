@@ -10,7 +10,7 @@ import {
   serverTimestamp,
 } from 'firebase/firestore';
 import { db } from './firebase';
-import type { User, PharmacistProfile, Category, Brand, Order } from '@/types';
+import type { User, UserRole, PharmacistProfile, Category, Brand, Order } from '@/types';
 
 export interface AdminDashboardStats {
   totalCustomers: number;
@@ -93,6 +93,51 @@ export async function updateUserDisabledStatus(uid: string, disabled: boolean): 
     disabled,
     updatedAt: serverTimestamp(),
   });
+}
+
+export async function updateAdminUser(
+  uid: string,
+  data: {
+    displayName: string;
+    phone: string;
+    role: UserRole;
+    disabled: boolean;
+  }
+): Promise<void> {
+  await updateDoc(doc(db, 'users', uid), {
+    displayName: data.displayName.trim(),
+    phone: data.phone.trim(),
+    role: data.role,
+    disabled: data.disabled,
+    updatedAt: serverTimestamp(),
+  });
+
+  if (data.role === 'pharmacist') {
+    await setDoc(
+      doc(db, 'pharmacistProfiles', uid),
+      {
+        userId: uid,
+        licenseNumber: 'ADMIN-GRANTED',
+        specialization: 'Dermatological Skincare',
+        yearsOfExperience: 1,
+        status: 'approved',
+        availability: 'offline',
+        bio: '',
+        approvedAt: new Date().toISOString(),
+        rejectedReason: '',
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+  }
+}
+
+export async function deleteAdminUser(uid: string): Promise<void> {
+  await Promise.all([
+    deleteDoc(doc(db, 'users', uid)),
+    deleteDoc(doc(db, 'customerProfiles', uid)).catch(() => {}),
+    deleteDoc(doc(db, 'pharmacistProfiles', uid)).catch(() => {}),
+  ]);
 }
 
 export async function getPharmacistApplications(status?: string): Promise<

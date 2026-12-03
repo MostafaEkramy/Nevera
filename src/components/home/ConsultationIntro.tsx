@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Video, ShieldCheck, Sparkles, CheckCircle2 } from 'lucide-react';
+import { Video, Sparkles, CheckCircle2 } from 'lucide-react';
 import Button from '@/components/ui/Button';
 
 export const ConsultationIntro: React.FC = () => {
