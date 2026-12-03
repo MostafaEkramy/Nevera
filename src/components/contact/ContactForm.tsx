@@ -55,9 +55,9 @@ export const ContactForm: React.FC = () => {
 
   if (submitted) {
     return (
-      <div className="h-full rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 sm:p-12 text-center flex flex-col items-center justify-center gap-4 shadow-sm">
-        <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400 flex items-center justify-center">
-          <CheckCircle2 className="w-8 h-8" />
+      <div className="h-full rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 sm:p-8 text-center flex flex-col items-center justify-center gap-4 shadow-sm">
+        <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400 flex items-center justify-center">
+          <CheckCircle2 className="w-7 h-7" />
         </div>
         <h3 className="font-serif text-2xl font-bold text-[var(--text-primary)]">
           {t('contact.form.sent')}
@@ -78,9 +78,9 @@ export const ContactForm: React.FC = () => {
   return (
     <form
       onSubmit={handleSubmit}
-      className="h-full rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 sm:p-10 lg:p-12 flex flex-col gap-5 text-start shadow-sm"
+      className="h-full rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 sm:p-8 lg:p-9 flex flex-col gap-4 text-start shadow-sm"
     >
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
         <Input
           label={t('contact.form.name')}
           required
@@ -88,7 +88,7 @@ export const ContactForm: React.FC = () => {
           onChange={(e) => setFormData({ ...formData, name: e.target.value })}
           error={errors.name}
           placeholder={t('contact.form.name')}
-          className="!h-[54px]"
+          className="!h-[50px]"
         />
         <Input
           label={t('contact.form.email')}
@@ -98,7 +98,7 @@ export const ContactForm: React.FC = () => {
           onChange={(e) => setFormData({ ...formData, email: e.target.value })}
           error={errors.email}
           placeholder={t('contact.form.email')}
-          className="!h-[54px]"
+          className="!h-[50px]"
         />
       </div>
 
@@ -109,7 +109,7 @@ export const ContactForm: React.FC = () => {
         onChange={(e) => setFormData({ ...formData, subject: e.target.value })}
         error={errors.subject}
         placeholder={t('contact.form.subject')}
-        className="!h-[54px]"
+        className="!h-[50px]"
       />
 
       <Input
@@ -121,7 +121,7 @@ export const ContactForm: React.FC = () => {
         onChange={(e) => setFormData({ ...formData, message: e.target.value })}
         error={errors.message}
         placeholder={t('contact.form.message')}
-        className="!min-h-[150px]"
+        className="!min-h-[125px]"
       />
 
       <Button
@@ -130,7 +130,7 @@ export const ContactForm: React.FC = () => {
         loading={loading}
         icon={Send}
         fullWidth
-        className="mt-2 h-16 rounded-xl text-lg font-semibold"
+        className="mt-1 h-14 rounded-xl text-base font-semibold"
       >
         {loading ? t('contact.form.sending') : t('contact.form.submit')}
       </Button>
