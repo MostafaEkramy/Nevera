@@ -78,8 +78,8 @@ export const PharmacistProfile: React.FC = () => {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-[var(--border-subtle)]">
           <Input
-            label={t('pharmacist.profile.license')}
-            value={pharmacistProfile?.licenseNumber || 'NVR-PHARM-01'}
+            label={t(pharmacistProfile?.universityName ? 'auth.register.universityName' : 'pharmacist.profile.license')}
+            value={pharmacistProfile?.universityName || pharmacistProfile?.licenseNumber || '—'}
             disabled
             className="opacity-70 font-mono"
           />

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { UserCheck, Check, X, Ban, ShieldAlert, Award, Clock } from 'lucide-react';
+import { UserCheck, Check, X, Ban, ShieldAlert, GraduationCap, Clock } from 'lucide-react';
 import {
   getPharmacistApplications,
   approvePharmacist,
@@ -126,8 +126,8 @@ export const PharmacistsManagement: React.FC = () => {
 
                 <div className="grid grid-cols-2 gap-3 pt-3 border-t border-[var(--border-subtle)] text-xs">
                   <div className="flex items-center gap-2 text-[var(--text-secondary)]">
-                    <Award className="w-4 h-4 text-burgundy-primary dark:text-cream" />
-                    <span>{pharm.licenseNumber}</span>
+                    <GraduationCap className="w-4 h-4 text-burgundy-primary dark:text-cream" />
+                    <span>{pharm.universityName || pharm.licenseNumber || '—'}</span>
                   </div>
                   <div className="flex items-center gap-2 text-[var(--text-secondary)]">
                     <Clock className="w-4 h-4 text-burgundy-primary dark:text-cream" />

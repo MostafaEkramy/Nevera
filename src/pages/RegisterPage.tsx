@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Mail, Lock, User, Phone, Award, Briefcase, Clock, ShieldCheck, AlertCircle } from 'lucide-react';
+import { Mail, Lock, User, Phone, GraduationCap, Briefcase, Clock, ShieldCheck, AlertCircle } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { validateEmail, validatePhone } from '@/utils/helpers';
 import Input from '@/components/ui/Input';
@@ -23,7 +23,7 @@ export const RegisterPage: React.FC = () => {
   const [phone, setPhone] = useState('');
 
   // Pharmacist specific fields
-  const [licenseNumber, setLicenseNumber] = useState('');
+  const [universityName, setUniversityName] = useState('');
   const [specialization, setSpecialization] = useState('Dermatological Clinical Skincare');
   const [experience, setExperience] = useState('3');
 
@@ -51,8 +51,8 @@ export const RegisterPage: React.FC = () => {
     }
 
     if (role === 'pharmacist') {
-      if (!licenseNumber.trim()) {
-        errs.licenseNumber = t('validation.required');
+      if (!universityName.trim()) {
+        errs.universityName = t('validation.required');
       }
     }
 
@@ -68,7 +68,7 @@ export const RegisterPage: React.FC = () => {
     try {
       await register(email, password, fullName, role, {
         phone,
-        licenseNumber,
+        universityName,
         specialization,
         yearsOfExperience: Number(experience) || 0,
       });
@@ -197,17 +197,17 @@ export const RegisterPage: React.FC = () => {
             placeholder="+966 50 123 4567"
           />
 
-          {/* Pharmacist Specific License Inputs */}
+          {/* Pharmacist Education and Specialty Inputs */}
           {role === 'pharmacist' && (
             <div className="pt-2 border-t border-[var(--border-subtle)] flex flex-col gap-4">
               <Input
-                label={t('auth.register.licenseNumber')}
-                icon={Award}
+                label={t('auth.register.universityName')}
+                icon={GraduationCap}
                 required
-                value={licenseNumber}
-                onChange={(e) => setLicenseNumber(e.target.value)}
-                error={errors.licenseNumber}
-                placeholder="e.g. PH-98214"
+                value={universityName}
+                onChange={(e) => setUniversityName(e.target.value)}
+                error={errors.universityName}
+                placeholder={t('auth.register.universityName')}
               />
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

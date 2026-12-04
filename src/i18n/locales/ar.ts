@@ -356,7 +356,7 @@ const ar = {
       phone: 'رقم الهاتف',
       asCustomer: 'تسجيل كعميل',
       asPharmacist: 'تسجيل كصيدلي',
-      licenseNumber: 'رقم ترخيص مزاولة المهنة',
+      universityName: 'اسم الجامعة',
       specialization: 'التخصص الدقيق',
       experience: 'سنوات الخبرة',
       button: 'إنشاء الحساب',

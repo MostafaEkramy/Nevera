@@ -219,7 +219,10 @@ export const PharmacistDashboard: React.FC = () => {
             {userProfile?.displayName || 'Dr. Pharmacist'}
           </h2>
           <p className="text-xs text-[var(--text-muted)] mt-1">
-            License: {pharmacistProfile?.licenseNumber || 'Active'} • {pharmacistProfile?.specialization}
+            {pharmacistProfile?.universityName
+              ? `${t('auth.register.universityName')}: ${pharmacistProfile.universityName}`
+              : `${t('pharmacist.profile.license')}: ${pharmacistProfile?.licenseNumber || '—'}`}{' '}
+            • {pharmacistProfile?.specialization}
           </p>
         </div>
 

@@ -25,7 +25,7 @@ export async function registerUser(
   role: UserRole = 'customer',
   extraData?: {
     phone?: string;
-    licenseNumber?: string;
+    universityName?: string;
     specialization?: string;
     yearsOfExperience?: number;
   }
@@ -66,7 +66,7 @@ export async function registerUser(
   if (safeRole === 'pharmacist') {
     const pharmacistData: PharmacistProfile = {
       userId: fbUser.uid,
-      licenseNumber: extraData?.licenseNumber || '',
+      universityName: extraData?.universityName || '',
       specialization: extraData?.specialization || 'Dermatological Skincare',
       yearsOfExperience: Number(extraData?.yearsOfExperience) || 0,
       status: 'pending',

@@ -25,7 +25,7 @@ interface AuthContextType {
     role?: UserRole,
     extraData?: {
       phone?: string;
-      licenseNumber?: string;
+      universityName?: string;
       specialization?: string;
       yearsOfExperience?: number;
     }
@@ -162,7 +162,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     role: UserRole = 'customer',
     extraData?: {
       phone?: string;
-      licenseNumber?: string;
+      universityName?: string;
       specialization?: string;
       yearsOfExperience?: number;
     }

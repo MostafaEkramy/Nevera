@@ -356,7 +356,7 @@ const en = {
       phone: 'Phone Number',
       asCustomer: 'Register as Customer',
       asPharmacist: 'Register as Pharmacist',
-      licenseNumber: 'License Number',
+      universityName: 'University Name',
       specialization: 'Specialization',
       experience: 'Years of Experience',
       button: 'Create Account',

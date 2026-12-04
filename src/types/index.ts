@@ -29,7 +29,8 @@ export type PharmacistStatus = 'pending' | 'approved' | 'rejected' | 'suspended'
 
 export interface PharmacistProfile {
   userId: string;
-  licenseNumber: string;
+  universityName?: string;
+  licenseNumber?: string;
   specialization: string;
   yearsOfExperience: number;
   status: PharmacistStatus;
