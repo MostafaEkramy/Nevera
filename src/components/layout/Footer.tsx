@@ -13,7 +13,7 @@ export const Footer: React.FC = () => {
   const currentYear = new Date().getFullYear();
 
   return (
-    <footer className="bg-stone-900 text-stone-200 border-t border-stone-800 pt-16 pb-12 mt-auto">
+    <footer className="bg-burgundy-deep text-cream border-t border-burgundy-primary/40 pt-16 pb-12 mt-auto">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10 lg:gap-8 mb-12 text-start">
           {/* Brand Col */}
@@ -30,16 +30,16 @@ export const Footer: React.FC = () => {
                 NEVERA
               </span>
             </Link>
-            <p className="text-xs text-stone-400 leading-relaxed max-w-sm">
+            <p className="text-xs text-cream/70 leading-relaxed max-w-sm">
               {t('footer.aboutText')}
             </p>
-            <div className="flex items-center gap-3 text-stone-400 mt-2">
+            <div className="flex items-center gap-3 text-cream/70 mt-2">
               <a
                 href={CONTACT_CONFIG.socialLinks.facebook}
                 target="_blank"
                 rel="noreferrer"
                 aria-label="Facebook"
-                className="w-8 h-8 rounded-full bg-stone-800 flex items-center justify-center hover:bg-burgundy-primary hover:text-white transition-colors"
+                className="w-8 h-8 rounded-full bg-burgundy-primary/40 flex items-center justify-center hover:bg-burgundy-rose hover:text-burgundy-deep transition-colors"
               >
                 <FacebookIcon className="w-4 h-4" />
               </a>
@@ -48,7 +48,7 @@ export const Footer: React.FC = () => {
                 target="_blank"
                 rel="noreferrer"
                 aria-label="Instagram"
-                className="w-8 h-8 rounded-full bg-stone-800 flex items-center justify-center hover:bg-burgundy-primary hover:text-white transition-colors"
+                className="w-8 h-8 rounded-full bg-burgundy-primary/40 flex items-center justify-center hover:bg-burgundy-rose hover:text-burgundy-deep transition-colors"
               >
                 <InstagramIcon className="w-4 h-4" />
               </a>
@@ -57,14 +57,14 @@ export const Footer: React.FC = () => {
                 target="_blank"
                 rel="noreferrer"
                 aria-label="WhatsApp"
-                className="w-8 h-8 rounded-full bg-stone-800 flex items-center justify-center hover:bg-burgundy-primary hover:text-white transition-colors"
+                className="w-8 h-8 rounded-full bg-burgundy-primary/40 flex items-center justify-center hover:bg-burgundy-rose hover:text-burgundy-deep transition-colors"
               >
                 <WhatsAppIcon className="w-4 h-4" />
               </a>
               <a
                 href={`mailto:${CONTACT_CONFIG.email}`}
                 aria-label="Email"
-                className="w-8 h-8 rounded-full bg-stone-800 flex items-center justify-center hover:bg-burgundy-primary hover:text-white transition-colors"
+                className="w-8 h-8 rounded-full bg-burgundy-primary/40 flex items-center justify-center hover:bg-burgundy-rose hover:text-burgundy-deep transition-colors"
               >
                 <Mail className="w-4 h-4" />
               </a>
@@ -76,7 +76,7 @@ export const Footer: React.FC = () => {
             <h4 className="text-sm font-semibold uppercase tracking-wider text-cream font-serif">
               {t('footer.quickLinks')}
             </h4>
-            <ul className="flex flex-col gap-2.5 text-xs text-stone-400">
+            <ul className="flex flex-col gap-2.5 text-xs text-cream/70">
               <li>
                 <Link to="/" className="hover:text-cream transition-colors">
                   {t('nav.home')}
@@ -105,7 +105,7 @@ export const Footer: React.FC = () => {
             <h4 className="text-sm font-semibold uppercase tracking-wider text-cream font-serif">
               {t('footer.support')}
             </h4>
-            <ul className="flex flex-col gap-2.5 text-xs text-stone-400">
+            <ul className="flex flex-col gap-2.5 text-xs text-cream/70">
               <li>
                 <Link to="/orders" className="hover:text-cream transition-colors">
                   {t('nav.myOrders')}
@@ -117,12 +117,12 @@ export const Footer: React.FC = () => {
                 </Link>
               </li>
               <li>
-                <span className="text-stone-500">
+                <span className="text-cream/50">
                   {t('home.features.expertConsultations.title')}
                 </span>
               </li>
               <li>
-                <span className="text-stone-500">
+                <span className="text-cream/50">
                   {t('home.features.secureShipping.title')}
                 </span>
               </li>
@@ -134,7 +134,7 @@ export const Footer: React.FC = () => {
             <h4 className="text-sm font-semibold uppercase tracking-wider text-cream font-serif">
               {t('contact.info.title')}
             </h4>
-            <div className="flex flex-col gap-2.5 text-xs text-stone-400">
+            <div className="flex flex-col gap-2.5 text-xs text-cream/70">
               <div className="flex items-start gap-2.5">
                 <MapPin className="w-4 h-4 text-burgundy-rose shrink-0 mt-0.5" />
                 <span>{isRTL ? CONTACT_CONFIG.addressAr : CONTACT_CONFIG.addressEn}</span>
@@ -152,7 +152,7 @@ export const Footer: React.FC = () => {
         </div>
 
         {/* Bottom Bar */}
-        <div className="pt-8 border-t border-stone-800 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-stone-500">
+        <div className="pt-8 border-t border-burgundy-primary/40 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-cream/60">
           <p>{t('footer.copyright', { year: currentYear })}</p>
           <div className="flex items-center gap-6">
             <span>{t('footer.privacyPolicy')}</span>

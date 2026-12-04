@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Send, CheckCircle2 } from 'lucide-react';
-import { submitContactMessage } from '@/services/contact';
+import { Send } from 'lucide-react';
 import { validateEmail } from '@/utils/helpers';
+import { CONTACT_CONFIG } from '@/utils/constants';
 import Input from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
 import toast from 'react-hot-toast';
@@ -17,8 +17,6 @@ export const ContactForm: React.FC = () => {
   });
 
   const [errors, setErrors] = useState<Partial<Record<keyof typeof formData, string>>>({});
-  const [loading, setLoading] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
 
   const validate = () => {
     const errs: Partial<Record<keyof typeof formData, string>> = {};
@@ -35,45 +33,27 @@ export const ContactForm: React.FC = () => {
     return Object.keys(errs).length === 0;
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!validate()) return;
 
-    setLoading(true);
-    try {
-      await submitContactMessage(formData);
-      setSubmitted(true);
-      toast.success(t('toast.messageSent'));
-      setFormData({ name: '', email: '', subject: '', message: '' });
-    } catch (err) {
-      console.error('Error sending message:', err);
-      toast.error(t('common.errorMessage'));
-    } finally {
-      setLoading(false);
+    const message = [
+      `${t('contact.form.name')}: ${formData.name}`,
+      `${t('contact.form.email')}: ${formData.email}`,
+      `${t('contact.form.subject')}: ${formData.subject}`,
+      `${t('contact.form.message')}: ${formData.message}`,
+    ].join('\n');
+    const phone = CONTACT_CONFIG.phone.replace(/\D/g, '');
+    const whatsappUrl = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+    const whatsappWindow = window.open(whatsappUrl, '_blank');
+
+    if (whatsappWindow) {
+      whatsappWindow.opener = null;
+      toast.success(t('contact.form.whatsappOpened'));
+    } else {
+      window.location.assign(whatsappUrl);
     }
   };
-
-  if (submitted) {
-    return (
-      <div className="h-full rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 sm:p-8 text-center flex flex-col items-center justify-center gap-4 shadow-sm">
-        <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400 flex items-center justify-center">
-          <CheckCircle2 className="w-7 h-7" />
-        </div>
-        <h3 className="font-serif text-2xl font-bold text-[var(--text-primary)]">
-          {t('contact.form.sent')}
-        </h3>
-        <p className="text-sm text-[var(--text-muted)] max-w-sm">
-          {t('contact.form.sentMessage')}
-        </p>
-        <Button
-          variant="outline"
-          onClick={() => setSubmitted(false)}
-        >
-          Send Another Message
-        </Button>
-      </div>
-    );
-  }
 
   return (
     <form
@@ -127,12 +107,11 @@ export const ContactForm: React.FC = () => {
       <Button
         type="submit"
         size="lg"
-        loading={loading}
         icon={Send}
         fullWidth
         className="mt-1 h-14 rounded-xl text-base font-semibold"
       >
-        {loading ? t('contact.form.sending') : t('contact.form.submit')}
+        {t('contact.form.submit')}
       </Button>
     </form>
   );

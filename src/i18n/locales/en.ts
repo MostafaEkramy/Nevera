@@ -302,6 +302,7 @@ const en = {
       sending: 'Sending...',
       sent: 'Message Sent!',
       sentMessage: 'Thank you for reaching out. We\'ll get back to you within 24 hours.',
+      whatsappOpened: 'WhatsApp opened with your message. Press Send there to finish.',
     },
     info: {
       title: 'Contact Information',
