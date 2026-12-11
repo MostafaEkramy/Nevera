@@ -1,7 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { MapPin, Mail } from 'lucide-react';
-import { InstagramIcon, FacebookIcon, WhatsAppIcon } from '@/components/ui/SocialIcons';
+import { InstagramIcon, FacebookIcon, TikTokIcon, WhatsAppIcon } from '@/components/ui/SocialIcons';
 import { CONTACT_CONFIG } from '@/utils/constants';
 import { useLanguage } from '@/contexts/LanguageContext';
 
@@ -73,6 +73,15 @@ export const ContactInfo: React.FC = () => {
             className="flex h-12 w-12 items-center justify-center rounded-full bg-stone-100 text-[var(--text-secondary)] transition-colors hover:bg-burgundy-primary hover:text-white dark:bg-stone-800 dark:hover:bg-burgundy-primary"
           >
             <InstagramIcon className="w-5 h-5" />
+          </a>
+          <a
+            href={CONTACT_CONFIG.socialLinks.tiktok}
+            target="_blank"
+            rel="noreferrer"
+            aria-label="TikTok"
+            className="flex h-12 w-12 items-center justify-center rounded-full bg-stone-100 text-[var(--text-secondary)] transition-colors hover:bg-burgundy-primary hover:text-white dark:bg-stone-800 dark:hover:bg-burgundy-primary"
+          >
+            <TikTokIcon className="w-5 h-5" />
           </a>
           <a
             href={CONTACT_CONFIG.socialLinks.whatsapp}

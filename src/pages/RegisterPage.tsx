@@ -177,7 +177,7 @@ export const RegisterPage: React.FC = () => {
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
             error={errors.fullName}
-            placeholder="Dr. Layla Hassan"
+            placeholder="Your Name"
             required
           />
 
@@ -223,7 +223,7 @@ export const RegisterPage: React.FC = () => {
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             error={errors.phone}
-            placeholder="+966 50 123 4567"
+            placeholder="+20 10 1234 5678"
             required={role === 'pharmacist'}
           />
 

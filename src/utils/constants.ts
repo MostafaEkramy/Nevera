@@ -63,13 +63,14 @@ export const DEFAULT_PAGE_SIZE = 12;
 export const CONTACT_CONFIG = {
   addressEn: 'Egypt',
   addressAr: 'مصر',
-  phone: '+20 10 62172618',
+  phone: '+20 10 2343 5715',
   email: 'mostafaekramymohamed@gmail.com',
   workingHoursEn: 'Sunday - Thursday: 9:00 AM - 6:00 PM',
   workingHoursAr: 'الأحد - الخميس: 9:00 صباحاً - 6:00 مساءً',
   socialLinks: {
-    instagram: 'https://www.instagram.com/mustafa_ekramy1?igsh=OWJrbTc2ZjY1NnY4',
-    facebook: 'https://www.facebook.com/mostafs.ekramy?rdid=SQGz4nYSTRxrakaT&share_url=https%3A%2F%2Fwww.facebook.com%2Fshare%2F19ENrL1j6D%2F#',
-    whatsapp: 'https://wa.me/201062172618',
+    instagram: 'https://www.instagram.com/nevera.cosmo',
+    facebook: 'https://www.facebook.com/share/1FTtYLidcs/',
+    tiktok: 'https://www.tiktok.com/@nevera_cosmo',
+    whatsapp: 'https://wa.me/201023435715',
   },
 };

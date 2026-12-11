@@ -2,7 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { MapPin, Phone, Mail } from 'lucide-react';
-import { InstagramIcon, FacebookIcon, WhatsAppIcon } from '@/components/ui/SocialIcons';
+import { InstagramIcon, FacebookIcon, TikTokIcon, WhatsAppIcon } from '@/components/ui/SocialIcons';
 import { CONTACT_CONFIG } from '@/utils/constants';
 import { useLanguage } from '@/contexts/LanguageContext';
 import logoImg from '@/assets/logo.jpg';
@@ -51,6 +51,15 @@ export const Footer: React.FC = () => {
                 className="w-8 h-8 rounded-full bg-burgundy-primary/40 flex items-center justify-center hover:bg-burgundy-rose hover:text-burgundy-deep transition-colors"
               >
                 <InstagramIcon className="w-4 h-4" />
+              </a>
+              <a
+                href={CONTACT_CONFIG.socialLinks.tiktok}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="TikTok"
+                className="w-8 h-8 rounded-full bg-burgundy-primary/40 flex items-center justify-center hover:bg-burgundy-rose hover:text-burgundy-deep transition-colors"
+              >
+                <TikTokIcon className="w-4 h-4" />
               </a>
               <a
                 href={CONTACT_CONFIG.socialLinks.whatsapp}

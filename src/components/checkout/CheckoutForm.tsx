@@ -87,7 +87,7 @@ export const CheckoutForm: React.FC<CheckoutFormProps> = ({ onSubmit, loading = 
           value={formData.fullName}
           onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
           error={errors.fullName}
-          placeholder="e.g. Sarah Ahmed"
+          placeholder="Your Name"
         />
 
         <Input
@@ -97,7 +97,7 @@ export const CheckoutForm: React.FC<CheckoutFormProps> = ({ onSubmit, loading = 
           value={formData.phone}
           onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
           error={errors.phone}
-          placeholder="+966 50 123 4567"
+          placeholder="+20 10 1234 5678"
         />
       </div>
 

@@ -310,7 +310,7 @@ const ar = {
       addressValue: 'مصر',
       phone: 'الهاتف',
       whatsapp: 'واتساب',
-      phoneValue: '+20 10 62172618',
+      phoneValue: '+20 10 2343 5715',
       email: 'البريد الإلكتروني',
       emailValue: 'mostafaekramymohamed@gmail.com',
       hours: 'أوقات العمل',
