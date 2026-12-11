@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
 import { doc, getDoc, onSnapshot } from 'firebase/firestore';
 import { auth, db } from '@/services/firebase';
@@ -34,6 +34,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [pharmacistProfile, setPharmacistProfile] = useState<PharmacistProfile | null>(null);
   const [customerProfile, setCustomerProfile] = useState<CustomerProfile | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
+  const registeringRef = useRef(false);
 
   const fetchProfiles = async (uid: string) => {
     try {
@@ -93,7 +94,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
       setUser(fbUser);
       if (fbUser) {
-        await fetchProfiles(fbUser.uid);
+        if (!registeringRef.current) {
+          await fetchProfiles(fbUser.uid);
+        }
       } else {
         setUserProfile(null);
         setPharmacistProfile(null);
@@ -142,11 +145,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     if (!user || userProfile?.disabled || userProfile?.role !== 'pharmacist') return;
 
-    const unsubscribe = onSnapshot(doc(db, 'pharmacistProfiles', user.uid), (snap) => {
-      if (snap.exists()) {
-        setPharmacistProfile(snap.data() as PharmacistProfile);
+    const unsubscribe = onSnapshot(
+      doc(db, 'pharmacistProfiles', user.uid),
+      (snap) => {
+        if (snap.exists()) {
+          setPharmacistProfile(snap.data() as PharmacistProfile);
+        }
+      },
+      (err) => {
+        console.warn('Pharmacist profile listener error:', err);
       }
-    });
+    );
 
     return () => unsubscribe();
   }, [user, userProfile?.role, userProfile?.disabled]);
@@ -164,10 +173,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const register: typeof apiRegister = async (...args) => {
-    const res = await apiRegister(...args);
-    await fetchProfiles(res.uid);
-    setUserProfile(res);
-    return res;
+    registeringRef.current = true;
+    try {
+      const res = await apiRegister(...args);
+      await fetchProfiles(res.uid);
+      setUserProfile((prev) => prev ?? res);
+      return res;
+    } finally {
+      registeringRef.current = false;
+    }
   };
 
   const logout = async () => {
