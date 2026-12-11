@@ -5,6 +5,7 @@ import DashboardLayout from '@/layouts/DashboardLayout';
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import PharmacistIncomingCallListener from '@/components/consultation/PharmacistIncomingCallListener';
+import PharmacistPresenceTracker from '@/components/consultation/PharmacistPresenceTracker';
 
 // Core Pages (Eagerly loaded for instant responsiveness)
 import HomePage from '@/pages/HomePage';
@@ -42,11 +43,13 @@ const CategoriesManagement = lazy(() => import('@/pages/admin/CategoriesManageme
 const OrdersManagement = lazy(() => import('@/pages/admin/OrdersManagement'));
 const InventoryManagement = lazy(() => import('@/pages/admin/InventoryManagement'));
 const ConsultationsManagement = lazy(() => import('@/pages/admin/ConsultationsManagement'));
+const DoctorsManagement = lazy(() => import('@/pages/admin/DoctorsManagement'));
 
 export const App: React.FC = () => {
   return (
     <Suspense fallback={<LoadingSpinner fullScreen message="Loading NEVERA..." />}>
       <PharmacistIncomingCallListener />
+      <PharmacistPresenceTracker />
       <Routes>
         {/* Public Main Website with Exactly 4 Main Primary Sections */}
         <Route element={<MainLayout />}>
@@ -132,6 +135,7 @@ export const App: React.FC = () => {
           <Route path="orders" element={<OrdersManagement />} />
           <Route path="inventory" element={<InventoryManagement />} />
           <Route path="consultations" element={<ConsultationsManagement />} />
+          <Route path="doctors" element={<DoctorsManagement />} />
         </Route>
 
         {/* 404 Catch-All */}

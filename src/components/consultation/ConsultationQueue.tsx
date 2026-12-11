@@ -53,7 +53,7 @@ export const ConsultationQueue: React.FC<ConsultationQueueProps> = ({
   useEffect(() => {
     if (!consultationId) return;
     const status = consultation?.status || 'waiting';
-    if (status !== 'waiting') return;
+    if (status !== 'waiting' && status !== 'ringing') return;
 
     const runCheck = () => {
       attemptQueueAllocationWithStatus(consultationId)

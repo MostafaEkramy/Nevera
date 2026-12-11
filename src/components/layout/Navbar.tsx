@@ -3,8 +3,6 @@ import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   ShoppingBag,
-  Sun,
-  Moon,
   Globe,
   User as UserIcon,
   Menu,
@@ -13,7 +11,6 @@ import {
   LayoutDashboard,
   ClipboardList,
 } from 'lucide-react';
-import { useTheme } from '@/contexts/ThemeContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCart } from '@/contexts/CartContext';
@@ -23,7 +20,6 @@ import { cn } from '@/utils/helpers';
 export const Navbar: React.FC = () => {
   const { t } = useTranslation();
   const location = useLocation();
-  const { theme, toggleTheme } = useTheme();
   const { language, toggleLanguage } = useLanguage();
   const { user, userProfile, logout } = useAuth();
   const { itemCount } = useCart();
@@ -120,19 +116,6 @@ export const Navbar: React.FC = () => {
 
           {/* Utility Actions (Theme, Language, Cart, User) */}
           <div className="flex items-center gap-1 sm:gap-2.5 shrink-0">
-            {/* Theme Toggle */}
-            <button
-              onClick={toggleTheme}
-              aria-label={t('common.theme.toggle')}
-              className="p-1.5 sm:p-2 rounded-xl text-[var(--text-secondary)] hover:text-burgundy-primary hover:bg-burgundy-primary/10 transition-colors"
-            >
-              {theme === 'dark' ? (
-                <Sun className="w-4 h-4 sm:w-5 sm:h-5 text-amber-400" />
-              ) : (
-                <Moon className="w-4 h-4 sm:w-5 sm:h-5" />
-              )}
-            </button>
-
             {/* Language Switcher */}
             <button
               onClick={toggleLanguage}

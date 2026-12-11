@@ -26,14 +26,24 @@ export const ConsultationPage: React.FC = () => {
   const [inQueue, setInQueue] = useState<boolean>(false);
   const [inCall, setInCall] = useState<boolean>(false);
   const [requesting, setRequesting] = useState<boolean>(false);
+  const [intakeOpen, setIntakeOpen] = useState(false);
+  const [patientName, setPatientName] = useState('');
+  const [patientAge, setPatientAge] = useState('');
+  const [patientProblem, setPatientProblem] = useState('');
 
-  const handleStartConsultation = async () => {
+  const handleStartConsultation = () => {
     if (!user) {
       toast.error(t('consultation.loginToConsult'));
       navigate('/login');
       return;
     }
+    setPatientName(userProfile?.displayName || user.displayName || '');
+    setIntakeOpen(true);
+  };
 
+  const handleSubmitIntake = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!user || !patientName.trim() || !patientAge || !patientProblem.trim()) return;
     setRequesting(true);
     try {
       const customerName = userProfile?.displayName || user.email?.split('@')[0] || 'Client';
@@ -44,9 +54,14 @@ export const ConsultationPage: React.FC = () => {
             allergies: customerProfile.allergies || [],
           }
         : undefined;
-      const cId = await requestConsultation(user.uid, customerName, skinSummary);
+      const cId = await requestConsultation(user.uid, customerName, skinSummary, {
+        name: patientName.trim(),
+        age: Number(patientAge),
+        problem: patientProblem.trim(),
+      });
       setActiveConsultationId(cId);
       setInQueue(true);
+      setIntakeOpen(false);
       toast.success(t('toast.consultationRequested'));
     } catch (err) {
       console.error('Failed to initiate consultation request:', err);
@@ -107,6 +122,27 @@ export const ConsultationPage: React.FC = () => {
               {t('consultation.callPharmacist')}
             </Button>
           </div>
+
+          {intakeOpen && (
+            <form onSubmit={handleSubmitIntake} className="w-full max-w-xl rounded-2xl border border-white/40 bg-white p-5 text-stone-900 shadow-xl">
+              <h2 className="mb-4 font-serif text-lg font-bold">Patient information</h2>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="flex flex-col gap-1.5 text-xs font-semibold">Your name
+                  <input required value={patientName} onChange={(e) => setPatientName(e.target.value)} className="h-10 rounded-xl border border-stone-300 px-3 font-normal" />
+                </label>
+                <label className="flex flex-col gap-1.5 text-xs font-semibold">Age
+                  <input required type="number" min="1" max="120" value={patientAge} onChange={(e) => setPatientAge(e.target.value)} className="h-10 rounded-xl border border-stone-300 px-3 font-normal" />
+                </label>
+              </div>
+              <label className="mt-3 flex flex-col gap-1.5 text-xs font-semibold">What problem are you experiencing?
+                <textarea required rows={3} maxLength={2000} value={patientProblem} onChange={(e) => setPatientProblem(e.target.value)} className="rounded-xl border border-stone-300 px-3 py-2 font-normal" />
+              </label>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Button type="submit" loading={requesting} className="font-semibold">Send request</Button>
+                <Button type="button" variant="ghost" onClick={() => setIntakeOpen(false)}>Cancel</Button>
+              </div>
+            </form>
+          )}
         </div>
       </div>
 

@@ -19,9 +19,12 @@ import {
   subscribeToWaitingQueue,
   acceptConsultation,
   rejectConsultation,
+  savePharmacistReport,
+  getActiveDoctors,
+  bookDoctorReferral,
 } from '@/services/consultations';
 import { getProducts } from '@/services/products';
-import type { Consultation, CustomerProfile, Product } from '@/types';
+import type { Consultation, CustomerProfile, Doctor, Product } from '@/types';
 import AudioCallInterface from '@/components/consultation/AudioCallInterface';
 import CustomerInfo from '@/components/pharmacist/CustomerInfo';
 import ConsultationNotes from '@/components/pharmacist/ConsultationNotes';
@@ -45,6 +48,14 @@ export const ConsultationRoom: React.FC = () => {
   const [storeProducts, setStoreProducts] = useState<Product[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [recommendedProducts, setRecommendedProducts] = useState<Product[]>([]);
+  const [reportProblem, setReportProblem] = useState('');
+  const [treatment, setTreatment] = useState('');
+  const [doctors, setDoctors] = useState<Doctor[]>([]);
+  const [doctorId, setDoctorId] = useState('');
+  const [referralReason, setReferralReason] = useState('');
+  const [appointmentAt, setAppointmentAt] = useState('');
+  const [savingReport, setSavingReport] = useState(false);
+  const [bookingReferral, setBookingReferral] = useState(false);
 
   useEffect(() => {
     if (initialConsultationId) {
@@ -53,7 +64,8 @@ export const ConsultationRoom: React.FC = () => {
       // Single-field query to recover active consultation without composite index
       getDocs(query(collection(db, 'consultations'), where('pharmacistId', '==', user.uid)))
         .then((snap) => {
-          const activeDoc = snap.docs.find((d) => d.data().status === 'inCall');
+          const activeDoc = snap.docs.find((d) => d.data().status === 'inCall') ||
+            snap.docs.find((d) => d.data().status === 'ended' && !d.data().doctorAppointmentId);
           if (activeDoc) {
             setResolvedConsultationId(activeDoc.id);
           }
@@ -82,6 +94,20 @@ export const ConsultationRoom: React.FC = () => {
       return () => unsubscribe();
     }
   }, [resolvedConsultationId]);
+
+  useEffect(() => {
+    if (!activeConsultation) return;
+    setReportProblem(activeConsultation.pharmacistReport?.problem || activeConsultation.customerIntake?.problem || '');
+    setTreatment(activeConsultation.pharmacistReport?.treatment || '');
+  }, [activeConsultation?.id]);
+
+  useEffect(() => {
+    if (activeConsultation?.status !== 'ended') return;
+    getActiveDoctors().then(setDoctors).catch((error) => {
+      console.error('Could not load doctors for referral:', error);
+      toast.error('Could not load the doctor list.');
+    });
+  }, [activeConsultation?.status]);
 
   // Read patient skin summary directly from the assigned consultation (least-privilege)
   const customerProfile: CustomerProfile | null = activeConsultation?.customerSkinSummary
@@ -125,6 +151,50 @@ export const ConsultationRoom: React.FC = () => {
       toast.success(t('pharmacist.consultation.savedNotes'));
     } catch {
       toast.error(t('common.errorMessage'));
+    }
+  };
+
+  const handleSaveReport = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!activeConsultation || !reportProblem.trim() || !treatment.trim()) return;
+    setSavingReport(true);
+    try {
+      await savePharmacistReport(activeConsultation.id, {
+        problem: reportProblem.trim(),
+        treatment: treatment.trim(),
+      });
+      toast.success('Consultation report saved for the admin panel.');
+    } catch (error) {
+      console.error('Unable to save consultation report:', error);
+      toast.error('Could not save the consultation report.');
+    } finally {
+      setSavingReport(false);
+    }
+  };
+
+  const handleBookReferral = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!activeConsultation || !user || !doctorId || !referralReason.trim() || !appointmentAt) return;
+    const doctor = doctors.find((item) => item.id === doctorId);
+    if (!doctor) return;
+    setBookingReferral(true);
+    try {
+      await bookDoctorReferral(
+        activeConsultation,
+        user.uid,
+        userProfile?.displayName || user.displayName || 'Licensed Pharmacist',
+        doctor,
+        referralReason,
+        new Date(appointmentAt).toISOString()
+      );
+      toast.success('Doctor referral booking sent to the admin panel.');
+      setReferralReason('');
+      setAppointmentAt('');
+    } catch (error) {
+      console.error('Unable to create doctor referral:', error);
+      toast.error('Could not book this doctor referral.');
+    } finally {
+      setBookingReferral(false);
     }
   };
 
@@ -241,6 +311,18 @@ export const ConsultationRoom: React.FC = () => {
             profile={customerProfile}
           />
 
+          {activeConsultation?.customerIntake && (
+            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-sm">
+              <h4 className="font-serif text-sm font-bold text-[var(--text-primary)]">Patient intake</h4>
+              <p className="mt-2 text-xs text-[var(--text-secondary)]">
+                Name: {activeConsultation.customerIntake.name} · Age: {activeConsultation.customerIntake.age}
+              </p>
+              <p className="mt-2 whitespace-pre-wrap text-xs leading-relaxed text-[var(--text-muted)]">
+                {activeConsultation.customerIntake.problem}
+              </p>
+            </div>
+          )}
+
           {/* Search Store Products to Recommend */}
           <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 flex flex-col gap-4 shadow-sm">
             <div className="flex items-center gap-2">
@@ -299,12 +381,52 @@ export const ConsultationRoom: React.FC = () => {
         </div>
       </div>
 
+      {activeConsultation && ['inCall', 'ended'].includes(activeConsultation.status) && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <form onSubmit={handleSaveReport} className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-sm">
+            <h3 className="font-serif text-lg font-bold text-[var(--text-primary)]">Clinical assessment and treatment</h3>
+            <p className="mb-4 mt-1 text-xs text-[var(--text-muted)]">This report is stored with the patient intake and appears in the admin consultations panel.</p>
+            <label className="mb-3 flex flex-col gap-1.5 text-xs font-semibold text-[var(--text-secondary)]">Patient problem / assessment
+              <textarea required rows={3} maxLength={3000} value={reportProblem} onChange={(e) => setReportProblem(e.target.value)} className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-3 text-sm font-normal text-[var(--text-primary)]" />
+            </label>
+            <label className="mb-4 flex flex-col gap-1.5 text-xs font-semibold text-[var(--text-secondary)]">Treatment and recommendations
+              <textarea required rows={4} maxLength={3000} value={treatment} onChange={(e) => setTreatment(e.target.value)} className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-3 text-sm font-normal text-[var(--text-primary)]" />
+            </label>
+            <Button type="submit" loading={savingReport}>Save clinical report</Button>
+          </form>
+
+          {activeConsultation.status === 'ended' && !activeConsultation.doctorAppointmentId && (
+            <form onSubmit={handleBookReferral} className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-sm">
+              <h3 className="font-serif text-lg font-bold text-[var(--text-primary)]">Refer to a doctor</h3>
+              <p className="mb-4 mt-1 text-xs text-[var(--text-muted)]">Choose an administrator-listed doctor and submit a booking request.</p>
+              <label className="mb-3 flex flex-col gap-1.5 text-xs font-semibold text-[var(--text-secondary)]">Doctor
+                <select required value={doctorId} onChange={(e) => setDoctorId(e.target.value)} className="h-11 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)]">
+                  <option value="">Select a doctor</option>
+                  {doctors.map((doctor) => <option key={doctor.id} value={doctor.id}>{doctor.name} · {doctor.specialty}</option>)}
+                </select>
+              </label>
+              <label className="mb-3 flex flex-col gap-1.5 text-xs font-semibold text-[var(--text-secondary)]">Referral reason
+                <textarea required rows={3} maxLength={2000} value={referralReason} onChange={(e) => setReferralReason(e.target.value)} className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-3 text-sm font-normal text-[var(--text-primary)]" />
+              </label>
+              <label className="mb-4 flex flex-col gap-1.5 text-xs font-semibold text-[var(--text-secondary)]">Requested appointment time
+                <input required type="datetime-local" min={new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16)} value={appointmentAt} onChange={(e) => setAppointmentAt(e.target.value)} className="h-11 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)]" />
+              </label>
+              <Button type="submit" loading={bookingReferral} disabled={doctors.length === 0}>Submit doctor booking</Button>
+              {doctors.length === 0 && <p className="mt-3 text-xs text-[var(--text-muted)]">No active doctors are listed yet.</p>}
+            </form>
+          )}
+          {activeConsultation.status === 'ended' && activeConsultation.doctorAppointmentId && (
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-sm font-semibold text-emerald-800">Doctor referral submitted to the admin panel.</div>
+          )}
+        </div>
+      )}
+
       {/* Active Call Overlay if live call active */}
       {activeConsultation && activeConsultation.status === 'inCall' && (
         <AudioCallInterface
           consultation={activeConsultation}
           role="callee"
-          onCallEnded={() => setActiveConsultation(null)}
+          onCallEnded={() => setActiveConsultation((current) => current ? { ...current, status: 'ended' } : current)}
         />
       )}
     </div>

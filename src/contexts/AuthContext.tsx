@@ -25,9 +25,15 @@ interface AuthContextType {
     role?: UserRole,
     extraData?: {
       phone?: string;
+      address?: string;
       universityName?: string;
       specialization?: string;
       yearsOfExperience?: number;
+      verificationDocuments?: {
+        nationalId: File;
+        syndicateCard: File;
+        practiceLicense: File;
+      };
     }
   ) => Promise<User>;
   logout: () => Promise<void>;
@@ -162,9 +168,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     role: UserRole = 'customer',
     extraData?: {
       phone?: string;
+      address?: string;
       universityName?: string;
       specialization?: string;
       yearsOfExperience?: number;
+      verificationDocuments?: {
+        nationalId: File;
+        syndicateCard: File;
+        practiceLicense: File;
+      };
     }
   ) => {
     const res = await apiRegister(email, pw, displayName, role, extraData);

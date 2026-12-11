@@ -1,5 +1,6 @@
 import {
   createUserWithEmailAndPassword,
+  deleteUser,
   signInWithEmailAndPassword,
   signOut,
   sendPasswordResetEmail,
@@ -9,11 +10,13 @@ import {
 import {
   doc,
   getDoc,
-  setDoc,
+  writeBatch,
   updateDoc,
   serverTimestamp,
 } from 'firebase/firestore';
 import { auth, db } from './firebase';
+import { storage } from './firebase';
+import { deleteObject, ref, uploadBytes } from 'firebase/storage';
 import type { User, UserRole, PharmacistProfile } from '@/types';
 
 export const PRIMARY_ADMIN_EMAIL = 'nevera@gmail.com';
@@ -25,15 +28,26 @@ export async function registerUser(
   role: UserRole = 'customer',
   extraData?: {
     phone?: string;
+    address?: string;
     universityName?: string;
     specialization?: string;
     yearsOfExperience?: number;
+    verificationDocuments?: {
+      nationalId: File;
+      syndicateCard: File;
+      practiceLicense: File;
+    };
   }
 ): Promise<User> {
   const credential = await createUserWithEmailAndPassword(auth, email, password);
   const fbUser = credential.user;
 
-  await updateFirebaseProfile(fbUser, { displayName });
+  try {
+    await updateFirebaseProfile(fbUser, { displayName });
+  } catch (error) {
+    await deleteUser(fbUser).catch((cleanupError) => console.warn('Registration rollback could not remove the new account:', cleanupError));
+    throw error;
+  }
 
   const isPrimaryAdmin = email.toLowerCase().trim() === PRIMARY_ADMIN_EMAIL;
   const safeRole: UserRole = isPrimaryAdmin
@@ -55,43 +69,71 @@ export async function registerUser(
     disabled: false,
   };
 
-  // Create User document in Firestore
-  await setDoc(doc(db, 'users', fbUser.uid), {
-    ...userData,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
+  const uploadedPaths: string[] = [];
+  try {
+    const batch = writeBatch(db);
+    if (safeRole === 'pharmacist') {
+      const documents = extraData?.verificationDocuments;
+      if (!documents?.nationalId || !documents.syndicateCard || !documents.practiceLicense) {
+        throw new Error('All pharmacist verification documents are required.');
+      }
+      const verificationDocuments: Record<string, { path: string; contentType: string }> = {};
+      for (const kind of ['nationalId', 'syndicateCard', 'practiceLicense'] as const) {
+        const file = documents[kind];
+        if (!['application/pdf', 'image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024) {
+          throw new Error('Verification files must be supported image/PDF files no larger than 10 MB.');
+        }
+        const path = `pharmacist-verifications/${fbUser.uid}/${kind}`;
+        await uploadBytes(ref(storage, path), file, { contentType: file.type });
+        uploadedPaths.push(path);
+        verificationDocuments[kind] = { path, contentType: file.type };
+      }
 
-  // If pharmacist, create pending pharmacist profile
-  if (safeRole === 'pharmacist') {
-    const pharmacistData: PharmacistProfile = {
-      userId: fbUser.uid,
-      universityName: extraData?.universityName || '',
-      specialization: extraData?.specialization || 'Dermatological Skincare',
-      yearsOfExperience: Number(extraData?.yearsOfExperience) || 0,
-      status: 'pending',
-      availability: 'offline',
-      bio: '',
-      approvedAt: '',
-      rejectedReason: '',
-    };
-    await setDoc(doc(db, 'pharmacistProfiles', fbUser.uid), {
-      ...pharmacistData,
+      batch.set(doc(db, 'pharmacistVerificationDocuments', fbUser.uid), {
+        userId: fbUser.uid,
+        address: extraData?.address?.trim() || '',
+        ...verificationDocuments,
+        createdAt: serverTimestamp(),
+      });
+      const pharmacistData: PharmacistProfile = {
+        userId: fbUser.uid,
+        universityName: extraData?.universityName || '',
+        specialization: extraData?.specialization || 'Dermatological Skincare',
+        yearsOfExperience: Number(extraData?.yearsOfExperience) || 0,
+        status: 'pending',
+        availability: 'offline',
+        bio: '',
+        approvedAt: '',
+        rejectedReason: '',
+      };
+      batch.set(doc(db, 'pharmacistProfiles', fbUser.uid), {
+        ...pharmacistData,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    batch.set(doc(db, 'users', fbUser.uid), {
+      ...userData,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-  }
 
-  // If customer, initialize basic skin profile
-  if (safeRole === 'customer') {
-    await setDoc(doc(db, 'customerProfiles', fbUser.uid), {
-      userId: fbUser.uid,
-      skinType: 'normal',
-      skinConcerns: [],
-      allergies: [],
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    if (safeRole === 'customer') {
+      batch.set(doc(db, 'customerProfiles', fbUser.uid), {
+        userId: fbUser.uid,
+        skinType: 'normal',
+        skinConcerns: [],
+        allergies: [],
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  } catch (error) {
+    await Promise.allSettled(uploadedPaths.map((path) => deleteObject(ref(storage, path))));
+    await deleteUser(fbUser).catch((cleanupError) => console.warn('Registration rollback could not remove the new account:', cleanupError));
+    throw error;
   }
 
   return userData;

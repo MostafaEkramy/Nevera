@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { UserCheck, Check, X, Ban, ShieldAlert, GraduationCap, Clock } from 'lucide-react';
+import { UserCheck, Check, X, Ban, GraduationCap, Clock, Download } from 'lucide-react';
 import {
   getPharmacistApplications,
   approvePharmacist,
   rejectPharmacist,
   suspendPharmacist,
+  getPharmacistVerificationDocument,
 } from '@/services/admin';
 import type { PharmacistProfile } from '@/types';
 import StatusBadge from '@/components/ui/StatusBadge';
@@ -17,7 +18,7 @@ export const PharmacistsManagement: React.FC = () => {
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<'pending' | 'approved' | 'suspended'>('pending');
   const [pharmacists, setPharmacists] = useState<
-    (PharmacistProfile & { displayName?: string; email?: string })[]
+    (PharmacistProfile & { displayName?: string; email?: string; phone?: string; address?: string })[]
   >([]);
   const [loading, setLoading] = useState(true);
 
@@ -67,6 +68,27 @@ export const PharmacistsManagement: React.FC = () => {
       loadData();
     } catch {
       toast.error(t('common.errorMessage'));
+    }
+  };
+
+  const handleDocumentDownload = async (userId: string, kind: 'nationalId' | 'syndicateCard' | 'practiceLicense', label: string) => {
+    try {
+      const file = await getPharmacistVerificationDocument(userId, kind);
+      if (!file) {
+        toast.error('This document was not uploaded.');
+        return;
+      }
+      const link = document.createElement('a');
+      link.href = file.url;
+      const extension = file.contentType === 'application/pdf' ? '.pdf' : `.${file.contentType.split('/')[1] || 'bin'}`;
+      link.download = `${userId}-${label.toLowerCase().replaceAll(' ', '-')}${extension}`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(file.url), 60_000);
+    } catch (error) {
+      console.error('Unable to download pharmacist verification document:', error);
+      toast.error('Could not load this document. Check Firebase Storage rules.');
     }
   };
 
@@ -123,6 +145,8 @@ export const PharmacistsManagement: React.FC = () => {
                 </div>
 
                 <p className="text-xs text-[var(--text-muted)]">{pharm.email}</p>
+                <p className="text-xs text-[var(--text-secondary)]">Phone: {pharm.phone || '—'}</p>
+                <p className="text-xs text-[var(--text-secondary)]">Address: {pharm.address || '—'}</p>
 
                 <div className="grid grid-cols-2 gap-3 pt-3 border-t border-[var(--border-subtle)] text-xs">
                   <div className="flex items-center gap-2 text-[var(--text-secondary)]">
@@ -140,6 +164,23 @@ export const PharmacistsManagement: React.FC = () => {
                     Specialization:
                   </span>
                   <span>{pharm.specialization}</span>
+                </div>
+
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {([
+                    ['nationalId', 'National ID'],
+                    ['syndicateCard', 'Syndicate card'],
+                    ['practiceLicense', 'Practice license'],
+                  ] as const).map(([kind, label]) => (
+                    <button
+                      key={kind}
+                      type="button"
+                      onClick={() => handleDocumentDownload(pharm.userId, kind, label)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--text-secondary)] hover:border-burgundy-primary hover:text-burgundy-primary"
+                    >
+                      <Download className="h-3.5 w-3.5" /> {label}
+                    </button>
+                  ))}
                 </div>
               </div>
 

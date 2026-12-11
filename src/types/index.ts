@@ -40,6 +40,13 @@ export interface PharmacistProfile {
   rejectedReason: string;
 }
 
+export interface PharmacistVerificationDocuments {
+  address?: string;
+  nationalId: { path: string; contentType: string };
+  syndicateCard: { path: string; contentType: string };
+  practiceLicense: { path: string; contentType: string };
+}
+
 export type PharmacistAvailability = 'offline' | 'available' | 'busy';
 
 // ─── Product & Catalog ───────────────────────────────────────────────────────
@@ -147,11 +154,50 @@ export interface CustomerSkinSummary {
   allergies: string[];
 }
 
+export interface ConsultationIntake {
+  name: string;
+  age: number;
+  problem: string;
+}
+
+export interface PharmacistConsultationReport {
+  problem: string;
+  treatment: string;
+  updatedAt: string;
+}
+
+export interface Doctor {
+  id: string;
+  name: string;
+  specialty: string;
+  clinicAddress: string;
+  phone: string;
+  active: boolean;
+}
+
+export interface DoctorAppointment {
+  id: string;
+  consultationId: string;
+  customerId: string;
+  customerName: string;
+  pharmacistId: string;
+  pharmacistName: string;
+  doctorId: string;
+  doctorName: string;
+  reason: string;
+  appointmentAt: string;
+  status: 'requested' | 'confirmed' | 'cancelled';
+  createdAt: string;
+}
+
 export interface Consultation {
   id: string;
   customerId: string;
   customerName: string;
   customerSkinSummary?: CustomerSkinSummary;
+  customerIntake?: ConsultationIntake;
+  pharmacistReport?: PharmacistConsultationReport;
+  doctorAppointmentId?: string;
   pharmacistId: string;
   pharmacistName: string;
   status: ConsultationStatus;

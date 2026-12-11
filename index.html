@@ -7,8 +7,7 @@
       name="description"
       content="NEVERA — Clinical cosmetics and live certified pharmacist skincare consultations."
     />
-    <meta name="theme-color" content="#760049" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#12060E" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#760049" />
     <meta property="og:title" content="NEVERA — Cosmetics & Pharmacist Consultations" />
     <meta
       property="og:description"
@@ -28,24 +27,9 @@
       (function () {
         try {
           var root = document.documentElement;
-          var storedTheme =
-            localStorage.getItem('nevera-theme') ||
-            localStorage.getItem('nevera_theme') ||
-            localStorage.getItem('theme');
-          var prefersDark =
-            window.matchMedia &&
-            window.matchMedia('(prefers-color-scheme: dark)').matches;
-          var isDark =
-            storedTheme === 'dark' ||
-            ((!storedTheme || storedTheme === 'system') && prefersDark);
-
-          if (isDark) {
-            root.classList.add('dark');
-            root.style.colorScheme = 'dark';
-          } else {
-            root.classList.remove('dark');
-            root.style.colorScheme = 'light';
-          }
+          root.classList.remove('dark');
+          root.style.colorScheme = 'light';
+          localStorage.setItem('nevera-theme', 'light');
 
           var storedLang =
             localStorage.getItem('i18nextLng') ||

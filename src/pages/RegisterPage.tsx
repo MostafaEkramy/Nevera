@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Mail, Lock, User, Phone, GraduationCap, Briefcase, Clock, ShieldCheck, AlertCircle } from 'lucide-react';
+import { Mail, Lock, User, Phone, GraduationCap, Briefcase, Clock, ShieldCheck, AlertCircle, FileText, MapPin } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { validateEmail, validatePhone } from '@/utils/helpers';
 import Input from '@/components/ui/Input';
@@ -21,11 +21,17 @@ export const RegisterPage: React.FC = () => {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [phone, setPhone] = useState('');
+  const [address, setAddress] = useState('');
 
   // Pharmacist specific fields
   const [universityName, setUniversityName] = useState('');
   const [specialization, setSpecialization] = useState('Dermatological Clinical Skincare');
   const [experience, setExperience] = useState('3');
+  const [verificationDocuments, setVerificationDocuments] = useState<{
+    nationalId: File | null;
+    syndicateCard: File | null;
+    practiceLicense: File | null;
+  }>({ nationalId: null, syndicateCard: null, practiceLicense: null });
 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
@@ -51,8 +57,18 @@ export const RegisterPage: React.FC = () => {
     }
 
     if (role === 'pharmacist') {
+      if (!address.trim()) errs.address = t('validation.required');
+      if (!phone.trim()) errs.phone = t('validation.required');
       if (!universityName.trim()) {
         errs.universityName = t('validation.required');
+      }
+      for (const [field, file] of Object.entries(verificationDocuments)) {
+        if (!file) errs[field] = 'This document is required.';
+        else if (!['application/pdf', 'image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+          errs[field] = 'Upload a PDF, JPG, PNG, or WEBP file.';
+        } else if (file.size > 10 * 1024 * 1024) {
+          errs[field] = 'Each document must be 10 MB or smaller.';
+        }
       }
     }
 
@@ -68,9 +84,19 @@ export const RegisterPage: React.FC = () => {
     try {
       await register(email, password, fullName, role, {
         phone,
+        address,
         universityName,
         specialization,
         yearsOfExperience: Number(experience) || 0,
+        ...(role === 'pharmacist' && verificationDocuments.nationalId && verificationDocuments.syndicateCard && verificationDocuments.practiceLicense
+          ? {
+              verificationDocuments: {
+                nationalId: verificationDocuments.nationalId,
+                syndicateCard: verificationDocuments.syndicateCard,
+                practiceLicense: verificationDocuments.practiceLicense,
+              },
+            }
+          : {}),
       });
 
       toast.success(t('toast.registerSuccess'));
@@ -111,7 +137,10 @@ export const RegisterPage: React.FC = () => {
         <div className="grid grid-cols-2 p-1.5 rounded-2xl bg-stone-100 dark:bg-stone-900 border border-[var(--border-color)]">
           <button
             type="button"
-            onClick={() => setRole('customer')}
+            onClick={() => {
+              setRole('customer');
+              setVerificationDocuments({ nationalId: null, syndicateCard: null, practiceLicense: null });
+            }}
             className={`py-2 text-xs font-bold rounded-xl transition-all ${
               role === 'customer'
                 ? 'bg-[var(--bg-surface)] text-burgundy-primary dark:text-cream shadow-sm'
@@ -195,11 +224,21 @@ export const RegisterPage: React.FC = () => {
             onChange={(e) => setPhone(e.target.value)}
             error={errors.phone}
             placeholder="+966 50 123 4567"
+            required={role === 'pharmacist'}
           />
 
           {/* Pharmacist Education and Specialty Inputs */}
           {role === 'pharmacist' && (
             <div className="pt-2 border-t border-[var(--border-subtle)] flex flex-col gap-4">
+              <Input
+                label="Pharmacy / practice address"
+                icon={MapPin}
+                required
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                error={errors.address}
+                placeholder="City, area, and street"
+              />
               <Input
                 label={t('auth.register.universityName')}
                 icon={GraduationCap}
@@ -227,6 +266,31 @@ export const RegisterPage: React.FC = () => {
                   onChange={(e) => setExperience(e.target.value)}
                   min="0"
                 />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3">
+                {([
+                  ['nationalId', 'National ID card'],
+                  ['syndicateCard', 'Pharmacists syndicate card'],
+                  ['practiceLicense', 'Professional practice license'],
+                ] as const).map(([field, label]) => (
+                  <label key={field} className="flex flex-col gap-1.5 text-xs font-semibold text-[var(--text-secondary)]">
+                    <span className="flex items-center gap-2"><FileText className="w-4 h-4 text-burgundy-primary" />{label} *</span>
+                    <input
+                      type="file"
+                      accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
+                      required
+                      onChange={(event) => {
+                        const file = event.target.files?.[0] || null;
+                        setVerificationDocuments((current) => ({ ...current, [field]: file }));
+                        setErrors((current) => ({ ...current, [field]: '' }));
+                      }}
+                      className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-3 py-2.5 text-xs text-[var(--text-primary)] file:me-3 file:rounded-lg file:border-0 file:bg-burgundy-primary/10 file:px-3 file:py-1.5 file:text-burgundy-primary"
+                    />
+                    {errors[field] && <span className="text-rose-600 font-normal">{errors[field]}</span>}
+                  </label>
+                ))}
+                <p className="text-[11px] text-[var(--text-muted)]">PDF or image files, up to 10 MB each. Only administrators can review these documents.</p>
               </div>
             </div>
           )}

@@ -4,8 +4,6 @@ import { useTranslation } from 'react-i18next';
 import {
   Menu,
   X,
-  Sun,
-  Moon,
   Globe,
   LogOut,
   ArrowLeft,
@@ -18,13 +16,13 @@ import {
   ShoppingCart,
   Warehouse,
   MessageSquare,
+  Stethoscope,
   Video,
   History,
   ClipboardList,
   UserCircle,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
-import { useTheme } from '@/contexts/ThemeContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import logoImg from '@/assets/logo.jpg';
 import { cn } from '@/utils/helpers';
@@ -34,7 +32,6 @@ export const DashboardLayout: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, userProfile, logout } = useAuth();
-  const { theme, toggleTheme } = useTheme();
   const { language, toggleLanguage } = useLanguage();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
@@ -50,6 +47,7 @@ export const DashboardLayout: React.FC = () => {
     { label: t('admin.sidebar.orders'), path: '/admin/orders', icon: ShoppingCart },
     { label: t('admin.sidebar.inventory'), path: '/admin/inventory', icon: Warehouse },
     { label: t('admin.sidebar.consultations'), path: '/admin/consultations', icon: MessageSquare },
+    { label: 'Doctors & referrals', path: '/admin/doctors', icon: Stethoscope },
   ];
 
   const pharmacistNavItems = [
@@ -171,19 +169,6 @@ export const DashboardLayout: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
-            {/* Theme Toggle */}
-            <button
-              onClick={toggleTheme}
-              aria-label={t('common.theme.toggle')}
-              className="p-2 rounded-xl text-[var(--text-secondary)] hover:bg-burgundy-primary/10 transition-colors"
-            >
-              {theme === 'dark' ? (
-                <Sun className="w-4 h-4 text-amber-400" />
-              ) : (
-                <Moon className="w-4 h-4" />
-              )}
-            </button>
-
             {/* Language Switch */}
             <button
               onClick={toggleLanguage}

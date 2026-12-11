@@ -7,10 +7,13 @@ import {
   setDoc,
   query,
   where,
+  getDoc,
   serverTimestamp,
 } from 'firebase/firestore';
+import { getBytes, ref as storageRef } from 'firebase/storage';
 import { db } from './firebase';
-import type { User, UserRole, PharmacistProfile, Category, Brand, Order } from '@/types';
+import { storage } from './firebase';
+import type { User, UserRole, PharmacistProfile, Category, Brand, Order, Doctor, DoctorAppointment } from '@/types';
 
 export interface AdminDashboardStats {
   totalCustomers: number;
@@ -141,7 +144,7 @@ export async function deleteAdminUser(uid: string): Promise<void> {
 }
 
 export async function getPharmacistApplications(status?: string): Promise<
-  (PharmacistProfile & { displayName?: string; email?: string })[]
+  (PharmacistProfile & { displayName?: string; email?: string; phone?: string; address?: string })[]
 > {
   try {
     let q = query(collection(db, 'pharmacistProfiles'));
@@ -158,12 +161,16 @@ export async function getPharmacistApplications(status?: string): Promise<
         );
         let displayName = 'Pharmacist';
         let email = '';
+        let phone = '';
         if (!uSnap.empty) {
           const u = uSnap.docs[0].data() as User;
           displayName = u.displayName || displayName;
           email = u.email || '';
+          phone = u.phone || '';
         }
-        return { ...pData, displayName, email };
+        const privateSnap = await getDoc(doc(db, 'pharmacistVerificationDocuments', pData.userId));
+        const address = privateSnap.exists() ? String(privateSnap.data().address || '') : '';
+        return { ...pData, displayName, email, phone, address };
       })
     );
 
@@ -172,6 +179,47 @@ export async function getPharmacistApplications(status?: string): Promise<
     console.error('Error fetching pharmacist applications:', err);
     return [];
   }
+}
+
+export async function getPharmacistVerificationDocument(
+  userId: string,
+  kind: 'nationalId' | 'syndicateCard' | 'practiceLicense'
+): Promise<{ url: string; contentType: string } | null> {
+  const snap = await getDoc(doc(db, 'pharmacistVerificationDocuments', userId));
+  if (!snap.exists()) return null;
+  const entry = snap.data()[kind] as { path?: string; contentType?: string } | undefined;
+  if (!entry?.path) return null;
+  const bytes = await getBytes(storageRef(storage, entry.path), 10 * 1024 * 1024);
+  const blob = new Blob([bytes], { type: entry.contentType || 'application/octet-stream' });
+  return { url: URL.createObjectURL(blob), contentType: blob.type };
+}
+
+export async function getDoctorsForAdmin(): Promise<Doctor[]> {
+  const snap = await getDocs(collection(db, 'doctors'));
+  return snap.docs.map((entry) => ({ id: entry.id, ...(entry.data() as Omit<Doctor, 'id'>) }));
+}
+
+export async function saveDoctor(data: Omit<Doctor, 'id'>, id?: string): Promise<void> {
+  const doctorRef = id ? doc(db, 'doctors', id) : doc(collection(db, 'doctors'));
+  await setDoc(doctorRef, { ...data, updatedAt: serverTimestamp() }, { merge: true });
+}
+
+export async function removeDoctor(id: string): Promise<void> {
+  await deleteDoc(doc(db, 'doctors', id));
+}
+
+export async function getDoctorAppointments(): Promise<DoctorAppointment[]> {
+  const snap = await getDocs(collection(db, 'doctorAppointments'));
+  return snap.docs
+    .map((entry) => ({ id: entry.id, ...(entry.data() as Omit<DoctorAppointment, 'id'>) }))
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+}
+
+export async function updateDoctorAppointmentStatus(
+  id: string,
+  status: DoctorAppointment['status']
+): Promise<void> {
+  await updateDoc(doc(db, 'doctorAppointments', id), { status, updatedAt: serverTimestamp() });
 }
 
 export async function approvePharmacist(userId: string): Promise<void> {

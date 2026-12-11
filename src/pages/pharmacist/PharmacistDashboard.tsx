@@ -7,27 +7,25 @@ import {
   Sparkles,
   ClipboardList,
   AlertCircle,
-  PhoneCall,
   Phone,
   PhoneOff,
   User,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import {
-  setPharmacistAvailability,
   subscribeToPharmacistProfile,
+  subscribeToPharmacistPresence,
   subscribeToPharmacistIncoming,
   subscribeToWaitingQueue,
-  tryClaimWaitingConsultation,
   acceptConsultation,
   rejectConsultation,
   getConsultationHistory,
 } from '@/services/consultations';
 import type { PharmacistAvailability, Consultation } from '@/types';
-import AvailabilityToggle from '@/components/pharmacist/AvailabilityToggle';
 import StatsCard from '@/components/admin/StatsCard';
 import Button from '@/components/ui/Button';
 import toast from 'react-hot-toast';
+import { realtimeDb } from '@/services/firebase';
 
 export const PharmacistDashboard: React.FC = () => {
   const { t } = useTranslation();
@@ -37,10 +35,10 @@ export const PharmacistDashboard: React.FC = () => {
   const [availability, setAvailability] = useState<PharmacistAvailability>(
     pharmacistProfile?.availability || 'offline'
   );
+  const [isOnline, setIsOnline] = useState(false);
   const [ringingCall, setRingingCall] = useState<Consultation | null>(null);
   const [waitingQueue, setWaitingQueue] = useState<Consultation[]>([]);
   const [consultations, setConsultations] = useState<Consultation[]>([]);
-  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (!user) return;
@@ -53,6 +51,7 @@ export const PharmacistDashboard: React.FC = () => {
         setAvailability('offline');
       }
     });
+    const unsubscribePresence = subscribeToPharmacistPresence(user.uid, setIsOnline);
 
     // Listen to ringing call for this pharmacist AND waiting queue
     const unsubIncoming = subscribeToPharmacistIncoming(user.uid, setRingingCall);
@@ -63,29 +62,11 @@ export const PharmacistDashboard: React.FC = () => {
 
     return () => {
       unsubscribeProfile();
+      unsubscribePresence();
       unsubIncoming();
       unsubWaiting();
     };
   }, [user]);
-
-  const handleAvailabilityChange = async (newStatus: PharmacistAvailability) => {
-    if (!user) return;
-    setLoading(true);
-    try {
-      await setPharmacistAvailability(user.uid, newStatus);
-      setAvailability(newStatus);
-      toast.success(`Status updated to ${newStatus}`);
-
-      if (newStatus === 'available') {
-        const displayName = userProfile?.displayName || user.displayName || 'Licensed Pharmacist';
-        await tryClaimWaitingConsultation(user.uid, displayName);
-      }
-    } catch {
-      toast.error(t('common.errorMessage'));
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleAccept = async (consultationId: string) => {
     if (!user) return;
@@ -122,30 +103,25 @@ export const PharmacistDashboard: React.FC = () => {
   return (
     <div className="flex flex-col gap-8 text-start">
       {/* Offline Warning Banner */}
-      {availability !== 'available' && (
+      {(!isOnline || availability === 'busy') && (
         <div className="rounded-2xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
             <AlertCircle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
             <div>
               <h3 className="text-sm font-bold text-amber-900 dark:text-amber-200">
-                {availability === 'offline'
-                  ? 'أنت غير متصل حالياً (Offline) — لن تصلك مكالمات العملاء'
+                {!isOnline
+                  ? 'أنت غير متصل حالياً (Inactive) — لن تصلك مكالمات العملاء'
                   : 'حالتك الآن مشغول (Busy) — لن تصلك مكالمات جديدة'}
               </h3>
               <p className="text-xs text-amber-700 dark:text-amber-300/80 mt-0.5">
-                قم بتفعيل حالة &quot;Available / متاح&quot; لاستقبال طلبات الاستشارة الحية تلقائياً.
+                {isOnline
+                  ? 'ستعود الطلبات الجديدة بعد انتهاء الجلسة الحالية.'
+                  : realtimeDb
+                    ? 'افتح المنصة لتظهر كمتصل وتستقبل الطلبات الجديدة تلقائياً.'
+                    : 'Presence is not configured. Add VITE_FIREBASE_DATABASE_URL and deploy the Realtime Database rules.'}
               </p>
             </div>
           </div>
-          <Button
-            size="sm"
-            loading={loading}
-            onClick={() => handleAvailabilityChange('available')}
-            icon={PhoneCall}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white shrink-0"
-          >
-            تفعيل متاح الآن / Go Available
-          </Button>
         </div>
       )}
 
@@ -230,11 +206,10 @@ export const PharmacistDashboard: React.FC = () => {
           <span className="text-xs font-bold text-[var(--text-secondary)]">
             {t('pharmacist.availability.title')}:
           </span>
-          <AvailabilityToggle
-            currentStatus={availability}
-            onChange={handleAvailabilityChange}
-            loading={loading}
-          />
+          <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-bold ${isOnline ? 'bg-emerald-50 text-emerald-700' : 'bg-stone-100 text-stone-600'}`}>
+            <span className={`h-2 w-2 rounded-full ${isOnline ? 'bg-emerald-500' : 'bg-stone-400'}`} />
+            {isOnline ? (availability === 'busy' ? 'Active · In a session' : 'Active · Receiving requests') : 'Inactive · Site closed'}
+          </span>
         </div>
       </div>
 

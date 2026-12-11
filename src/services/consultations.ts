@@ -4,6 +4,7 @@ import {
   getDoc,
   getDocs,
   setDoc,
+  writeBatch,
   updateDoc,
   runTransaction,
   arrayUnion,
@@ -11,12 +12,17 @@ import {
   where,
   orderBy,
   serverTimestamp,
+  Timestamp,
   onSnapshot,
   type Unsubscribe,
 } from 'firebase/firestore';
-import { db } from './firebase';
+import { get as getRealtimeValue, onValue, ref as databaseRef } from 'firebase/database';
+import { auth, db, realtimeDb } from './firebase';
 import type {
   Consultation,
+  ConsultationIntake,
+  Doctor,
+  DoctorAppointment,
   SkincareRoutine,
   PharmacistAvailability,
   PharmacistProfile,
@@ -44,7 +50,8 @@ export interface QueueAllocationResult {
 export async function requestConsultation(
   customerId: string,
   customerName: string,
-  customerSkinSummary?: { skinType: string; skinConcerns: string[]; allergies: string[] }
+  customerSkinSummary: { skinType: string; skinConcerns: string[]; allergies: string[] } | undefined,
+  customerIntake: ConsultationIntake
 ): Promise<string> {
   const consultRef = doc(collection(db, 'consultations'));
   const now = new Date().toISOString();
@@ -65,11 +72,19 @@ export async function requestConsultation(
     rejectedBy: [],
   };
 
-  await setDoc(consultRef, {
+  const batch = writeBatch(db);
+  batch.set(consultRef, {
     ...newConsultation,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
+  batch.set(doc(db, 'consultationPrivateData', consultRef.id), {
+    consultationId: consultRef.id,
+    customerId,
+    customerIntake,
+    createdAt: serverTimestamp(),
+  });
+  await batch.commit();
 
   // Attempt smart allocation immediately
   await attemptQueueAllocationWithStatus(consultRef.id);
@@ -90,6 +105,23 @@ export async function attemptQueueAllocationWithStatus(
 
     const consultData = consultSnap.data() as Consultation;
     if (consultData.status !== 'waiting') {
+      if (consultData.status === 'ringing' && consultData.customerId === auth.currentUser?.uid) {
+        const updatedAt = consultSnap.data().updatedAt;
+        const lastChangedAt = updatedAt instanceof Timestamp
+          ? updatedAt.toMillis()
+          : Date.parse(consultData.startedAt);
+        if (Number.isFinite(lastChangedAt) && Date.now() - lastChangedAt > 45_000) {
+          const missedPharmacistId = consultData.pharmacistId;
+          await updateDoc(consultRef, {
+            pharmacistId: '',
+            pharmacistName: '',
+            status: 'waiting',
+            rejectedBy: arrayUnion(missedPharmacistId),
+            updatedAt: serverTimestamp(),
+          });
+          return attemptQueueAllocationWithStatus(consultationId, [missedPharmacistId, ...extraExcludedIds]);
+        }
+      }
       const isActive = consultData.status === 'ringing' || consultData.status === 'inCall';
       return {
         assigned: isActive,
@@ -120,14 +152,27 @@ export async function attemptQueueAllocationWithStatus(
     const availableDocs = snap.docs.filter(
       (d) => (d.data() as PharmacistProfile).availability === 'available'
     );
-    const eligibleDocs = availableDocs.filter((d) => !excluded.has(d.id));
+    const database = realtimeDb;
+    const eligibleByPresence = database
+      ? await Promise.all(availableDocs.map(async (profile) => {
+          try {
+            const presence = await getRealtimeValue(databaseRef(database, `pharmacistPresence/${profile.id}`));
+            return presence.exists() ? profile : null;
+          } catch {
+            return null;
+          }
+        }))
+      : [];
+    const eligibleDocs = eligibleByPresence.flatMap((profile) =>
+      profile && !excluded.has(profile.id) ? [profile] : []
+    );
 
     if (eligibleDocs.length === 0) {
       return {
         assigned: false,
         reason: 'none_available',
         approvedCount,
-        availableCount: availableDocs.length,
+        availableCount: eligibleDocs.length,
       };
     }
 
@@ -179,24 +224,13 @@ export async function attemptQueueAllocationWithStatus(
         assigned: allocated,
         reason: allocated ? undefined : 'none_available',
         approvedCount,
-        availableCount: availableDocs.length,
+        availableCount: eligibleDocs.length,
         pharmacistName: allocated ? pharmacistName : undefined,
       };
     } catch (txErr) {
-      // Fallback if strict rules disallow customer updating pharmacistProfiles directly
-      console.warn('Transaction fallback (customer updating consultation only):', txErr);
-      await updateDoc(consultRef, {
-        pharmacistId,
-        pharmacistName,
-        status: 'ringing',
-        updatedAt: serverTimestamp(),
-      });
-      return {
-        assigned: true,
-        approvedCount,
-        availableCount: availableDocs.length,
-        pharmacistName,
-      };
+      // Preserve the waiting request instead of assigning without an atomic availability claim.
+      console.warn('Atomic consultation allocation failed; request remains queued:', txErr);
+      return { assigned: false, reason: 'error', approvedCount, availableCount: eligibleDocs.length };
     }
   } catch (err) {
     console.error('Queue allocation error:', err);
@@ -221,6 +255,10 @@ export async function tryClaimWaitingConsultation(
   pharmacistName: string
 ): Promise<string | null> {
   try {
+    if (!realtimeDb) return null;
+    const presence = await getRealtimeValue(databaseRef(realtimeDb, `pharmacistPresence/${pharmacistId}`));
+    if (!presence.exists()) return null;
+
     // Check if pharmacist currently has an active consultation (single-field query)
     const myConsultsSnap = await getDocs(
       query(collection(db, 'consultations'), where('pharmacistId', '==', pharmacistId))
@@ -288,6 +326,54 @@ export async function tryClaimWaitingConsultation(
     console.warn('Error claiming waiting consultation:', err);
     return null;
   }
+}
+
+export async function savePharmacistReport(
+  consultationId: string,
+  report: Pick<NonNullable<Consultation['pharmacistReport']>, 'problem' | 'treatment'>
+): Promise<void> {
+  await updateDoc(doc(db, 'consultations', consultationId), {
+    pharmacistReport: { ...report, updatedAt: new Date().toISOString() },
+    updatedAt: serverTimestamp(),
+  });
+}
+
+export async function getActiveDoctors(): Promise<Doctor[]> {
+  const snap = await getDocs(query(collection(db, 'doctors'), where('active', '==', true)));
+  return snap.docs.map((entry) => ({ id: entry.id, ...(entry.data() as Omit<Doctor, 'id'>) }));
+}
+
+export async function bookDoctorReferral(
+  consultation: Consultation,
+  pharmacistId: string,
+  pharmacistName: string,
+  doctor: Doctor,
+  reason: string,
+  appointmentAt: string
+): Promise<string> {
+  const appointmentRef = doc(collection(db, 'doctorAppointments'));
+  const appointment: DoctorAppointment = {
+    id: appointmentRef.id,
+    consultationId: consultation.id,
+    customerId: consultation.customerId,
+    customerName: consultation.customerIntake?.name || consultation.customerName,
+    pharmacistId,
+    pharmacistName,
+    doctorId: doctor.id,
+    doctorName: doctor.name,
+    reason: reason.trim(),
+    appointmentAt,
+    status: 'requested',
+    createdAt: new Date().toISOString(),
+  };
+  const batch = writeBatch(db);
+  batch.set(appointmentRef, { ...appointment, updatedAt: serverTimestamp() });
+  batch.update(doc(db, 'consultations', consultation.id), {
+    doctorAppointmentId: appointmentRef.id,
+    updatedAt: serverTimestamp(),
+  });
+  await batch.commit();
+  return appointmentRef.id;
 }
 
 export async function acceptConsultation(
@@ -426,7 +512,20 @@ export function subscribeToConsultation(
     doc(db, 'consultations', consultationId),
     (snap) => {
       if (snap.exists()) {
-        onUpdate({ id: snap.id, ...(snap.data() as Omit<Consultation, 'id'>) });
+        const consultation = { id: snap.id, ...(snap.data() as Omit<Consultation, 'id'>) };
+        if (consultation.pharmacistId && consultation.status !== 'waiting') {
+          getDoc(doc(db, 'consultationPrivateData', snap.id))
+            .then((privateSnap) => {
+              const customerIntake = privateSnap.exists() ? privateSnap.data().customerIntake : undefined;
+              onUpdate({ ...consultation, ...(customerIntake ? { customerIntake } : {}) });
+            })
+            .catch((err) => {
+              console.error('Consultation private data subscription error:', err);
+              onUpdate(consultation);
+            });
+        } else {
+          onUpdate(consultation);
+        }
       }
     },
     (err) => {
@@ -501,6 +600,21 @@ export function subscribeToPharmacistProfile(
   );
 }
 
+export function subscribeToPharmacistPresence(
+  pharmacistId: string,
+  onUpdate: (isOnline: boolean) => void
+): Unsubscribe {
+  if (!realtimeDb) {
+    onUpdate(false);
+    return () => {};
+  }
+  return onValue(
+    databaseRef(realtimeDb, `pharmacistPresence/${pharmacistId}`),
+    (snapshot) => onUpdate(snapshot.exists()),
+    () => onUpdate(false)
+  );
+}
+
 export async function setPharmacistAvailability(
   pharmacistId: string,
   availability: PharmacistAvailability
@@ -526,9 +640,17 @@ export async function getConsultationHistory(
       q = query(collection(db, 'consultations'), orderBy('createdAt', 'desc'));
     }
     const snap = await getDocs(q);
-    return snap.docs
-      .map((d) => ({ id: d.id, ...(d.data() as Omit<Consultation, 'id'>) }))
-      .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime());
+    const consultations = await Promise.all(snap.docs.map(async (d) => {
+      const consultation = { id: d.id, ...(d.data() as Omit<Consultation, 'id'>) };
+      try {
+        const privateSnap = await getDoc(doc(db, 'consultationPrivateData', d.id));
+        if (privateSnap.exists()) consultation.customerIntake = privateSnap.data().customerIntake;
+      } catch (error) {
+        console.warn('Could not read private intake for consultation:', d.id, error);
+      }
+      return consultation;
+    }));
+    return consultations.sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime());
   } catch (err) {
     console.error('Error fetching consultation history:', err);
     return [];

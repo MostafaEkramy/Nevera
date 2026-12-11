@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Mic, MicOff, PhoneOff, Clock, Shield, AlertTriangle } from 'lucide-react';
 import { useWebRTC } from '@/hooks/useWebRTC';
 import { useAudioAnalyzer } from '@/hooks/useAudioAnalyzer';
-import { endConsultation, subscribeToConsultation } from '@/services/consultations';
+import { endConsultation, setPharmacistAvailability, subscribeToConsultation } from '@/services/consultations';
 import { formatDuration } from '@/utils/helpers';
 import PharmacistAvatar from '@/components/avatar/PharmacistAvatar';
 import type { Consultation } from '@/types';
@@ -60,11 +60,16 @@ export const AudioCallInterface: React.FC<AudioCallInterfaceProps> = ({
       ) {
         endedHandledRef.current = true;
         endCall();
+        if (role === 'callee' && consultation.pharmacistId) {
+          setPharmacistAvailability(consultation.pharmacistId, 'available').catch((error) => {
+            console.warn('Could not restore pharmacist availability after the customer ended the call:', error);
+          });
+        }
         onCallEndedRef.current();
       }
     });
     return () => unsubscribe();
-  }, [consultation.id, endCall]);
+  }, [consultation.id, consultation.pharmacistId, endCall, role]);
 
   // Audio analyzer hooks: customer analyzes remote stream (pharmacist voice) to animate avatar
   // pharmacist analyzes own local stream to preview mouth movement

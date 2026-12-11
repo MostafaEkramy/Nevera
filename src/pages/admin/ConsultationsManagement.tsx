@@ -77,26 +77,25 @@ export const ConsultationsManagement: React.FC = () => {
               </tr>
             ) : (
               consultations.map((c) => (
-                <tr key={c.id} className="hover:bg-stone-50 dark:hover:bg-stone-900/40">
-                  <td className="py-3.5 px-3 font-mono font-bold text-burgundy-primary dark:text-cream">
-                    {c.id.slice(0, 8).toUpperCase()}
-                  </td>
-                  <td className="py-3.5 px-3 font-semibold text-[var(--text-primary)]">
-                    {c.customerName || 'Client'}
-                  </td>
-                  <td className="py-3.5 px-3 text-[var(--text-secondary)]">
-                    {c.pharmacistName || 'Pending / Smart Queue'}
-                  </td>
-                  <td className="py-3.5 px-3 text-[var(--text-muted)]">
-                    {formatDate(c.startedAt, language)}
-                  </td>
-                  <td className="py-3.5 px-3 font-mono">
-                    {c.duration ? formatDuration(c.duration) : '--:--'}
-                  </td>
-                  <td className="py-3.5 px-3 text-end">
-                    <StatusBadge status={c.status} size="sm" />
-                  </td>
-                </tr>
+                <React.Fragment key={c.id}>
+                  <tr className="hover:bg-stone-50 dark:hover:bg-stone-900/40">
+                    <td className="py-3.5 px-3 font-mono font-bold text-burgundy-primary dark:text-cream">{c.id.slice(0, 8).toUpperCase()}</td>
+                    <td className="py-3.5 px-3 font-semibold text-[var(--text-primary)]">{c.customerIntake?.name || c.customerName || 'Client'}</td>
+                    <td className="py-3.5 px-3 text-[var(--text-secondary)]">{c.pharmacistName || 'Pending / Smart Queue'}</td>
+                    <td className="py-3.5 px-3 text-[var(--text-muted)]">{formatDate(c.startedAt, language)}</td>
+                    <td className="py-3.5 px-3 font-mono">{c.duration ? formatDuration(c.duration) : '--:--'}</td>
+                    <td className="py-3.5 px-3 text-end"><StatusBadge status={c.status} size="sm" /></td>
+                  </tr>
+                  <tr className="bg-stone-50/70 dark:bg-stone-900/20">
+                    <td colSpan={6} className="px-4 pb-4 pt-2">
+                      <div className="grid grid-cols-1 gap-4 text-xs md:grid-cols-3">
+                        <div><p className="font-bold text-[var(--text-primary)]">Patient · {c.customerIntake ? `${c.customerIntake.age} years old` : 'No intake details'}</p><p className="mt-1 whitespace-pre-wrap text-[var(--text-muted)]">{c.customerIntake?.problem || '—'}</p></div>
+                        <div><p className="font-bold text-[var(--text-primary)]">Pharmacist assessment</p><p className="mt-1 whitespace-pre-wrap text-[var(--text-muted)]">{c.pharmacistReport?.problem || 'Report not submitted yet'}</p></div>
+                        <div><p className="font-bold text-[var(--text-primary)]">Treatment</p><p className="mt-1 whitespace-pre-wrap text-[var(--text-muted)]">{c.pharmacistReport?.treatment || '—'}</p></div>
+                      </div>
+                    </td>
+                  </tr>
+                </React.Fragment>
               ))
             )}
           </tbody>

@@ -73,6 +73,21 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Private verification document locations; only the applicant and administrators can read them.
+    match /pharmacistVerificationDocuments/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId) &&
+        request.resource.data.userId == userId &&
+        request.resource.data.keys().hasAll(['nationalId', 'syndicateCard', 'practiceLicense']) &&
+        request.resource.data.address is string &&
+        request.resource.data.address.size() > 0 &&
+        request.resource.data.nationalId.path == 'pharmacist-verifications/' + userId + '/nationalId' &&
+        request.resource.data.syndicateCard.path == 'pharmacist-verifications/' + userId + '/syndicateCard' &&
+        request.resource.data.practiceLicense.path == 'pharmacist-verifications/' + userId + '/practiceLicense';
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
     // ─── Products, Brands, Categories (Catalog) ──────────────────
     match /products/{productId} {
       allow read: if true;
@@ -153,6 +168,14 @@ service cloud.firestore {
             (resource.data.status == 'waiting' &&
              request.resource.data.status == 'ringing' &&
              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pharmacistId', 'pharmacistName', 'status', 'updatedAt'])) ||
+            (resource.data.status == 'ringing' &&
+             request.time > resource.data.updatedAt + duration.value(45, 's') &&
+             request.resource.data.status == 'waiting' &&
+             request.resource.data.pharmacistId == '' &&
+             request.resource.data.pharmacistName == '' &&
+             request.resource.data.rejectedBy is list &&
+             request.resource.data.rejectedBy.hasAny([resource.data.pharmacistId]) &&
+             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pharmacistId', 'pharmacistName', 'status', 'rejectedBy', 'updatedAt'])) ||
             (resource.data.status in ['waiting', 'ringing'] &&
              request.resource.data.status == 'cancelled' &&
              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
@@ -173,8 +196,48 @@ service cloud.firestore {
              'status', 'startedAt', 'endedAt', 'duration', 'notes',
              'recommendations', 'pharmacistId', 'pharmacistName', 'rejectedBy', 'updatedAt'
            ]))
+          ||
+          // Assigned pharmacist can add or update the after-call clinical report.
+          (isApprovedPharmacist() &&
+           resource.data.pharmacistId == request.auth.uid &&
+           resource.data.status in ['inCall', 'ended'] &&
+           request.resource.data.pharmacistReport is map &&
+           request.resource.data.pharmacistReport.problem is string &&
+           request.resource.data.pharmacistReport.problem.size() > 0 &&
+           request.resource.data.pharmacistReport.treatment is string &&
+           request.resource.data.pharmacistReport.treatment.size() > 0 &&
+           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pharmacistReport', 'updatedAt'])) ||
+          (isApprovedPharmacist() &&
+           resource.data.pharmacistId == request.auth.uid &&
+           resource.data.status == 'ended' &&
+           !resource.data.keys().hasAny(['doctorAppointmentId']) &&
+           request.resource.data.doctorAppointmentId is string &&
+           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['doctorAppointmentId', 'updatedAt']) &&
+           getAfter(/databases/$(database)/documents/doctorAppointments/$(request.resource.data.doctorAppointmentId)).data.pharmacistId == request.auth.uid &&
+           getAfter(/databases/$(database)/documents/doctorAppointments/$(request.resource.data.doctorAppointmentId)).data.consultationId == consultationId)
         )
       );
+      allow delete: if isAdmin();
+    }
+
+    // Patient health details stay separate from the shared waiting queue document.
+    match /consultationPrivateData/{consultationId} {
+      allow read: if isAdmin() || (isAuthenticated() && (
+        resource.data.customerId == request.auth.uid ||
+        get(/databases/$(database)/documents/consultations/$(consultationId)).data.pharmacistId == request.auth.uid
+      ));
+      allow create: if isAuthenticated() &&
+        request.resource.data.consultationId == consultationId &&
+        request.resource.data.customerId == request.auth.uid &&
+        request.resource.data.customerIntake is map &&
+        request.resource.data.customerIntake.name is string &&
+        request.resource.data.customerIntake.name.size() > 0 &&
+        request.resource.data.customerIntake.age is int &&
+        request.resource.data.customerIntake.age >= 1 &&
+        request.resource.data.customerIntake.age <= 120 &&
+        request.resource.data.customerIntake.problem is string &&
+        request.resource.data.customerIntake.problem.size() > 0;
+      allow update: if isAdmin();
       allow delete: if isAdmin();
     }
 
@@ -209,6 +272,33 @@ service cloud.firestore {
     match /notifications/{notifId} {
       allow read, update: if isAuthenticated() && resource.data.userId == request.auth.uid;
       allow create, delete: if isAdmin();
+    }
+
+    // Doctors are maintained by administrators; public booking form reads active doctors only.
+    match /doctors/{doctorId} {
+      allow read: if (isAuthenticated() && resource.data.active == true) || isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Referral bookings are private to the patient, assigned pharmacist, and admin.
+    match /doctorAppointments/{appointmentId} {
+      allow read: if isAdmin() || (isAuthenticated() && (
+        resource.data.customerId == request.auth.uid ||
+        resource.data.pharmacistId == request.auth.uid
+      ));
+      allow create: if isApprovedPharmacist() &&
+        request.resource.data.pharmacistId == request.auth.uid &&
+        request.resource.data.status == 'requested' &&
+        request.resource.data.consultationId is string &&
+        request.resource.data.doctorId is string &&
+        !get(/databases/$(database)/documents/consultations/$(request.resource.data.consultationId)).data.keys().hasAny(['doctorAppointmentId']) &&
+        request.resource.data.reason is string &&
+        request.resource.data.reason.size() > 0 &&
+        getAfter(/databases/$(database)/documents/consultations/$(request.resource.data.consultationId)).data.pharmacistId == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/consultations/$(request.resource.data.consultationId)).data.customerId == request.resource.data.customerId &&
+        getAfter(/databases/$(database)/documents/consultations/$(request.resource.data.consultationId)).data.doctorAppointmentId == appointmentId &&
+        get(/databases/$(database)/documents/doctors/$(request.resource.data.doctorId)).data.active == true;
+      allow update, delete: if isAdmin();
     }
   }
 }
