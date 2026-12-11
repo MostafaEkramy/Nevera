@@ -13,6 +13,9 @@ export function useAudioAnalyzer(stream: MediaStream | null): AudioAnalyzerResul
   const analyserRef = useRef<AnalyserNode | null>(null);
   const sourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
   const animationFrameRef = useRef<number | null>(null);
+  const lastUiUpdateRef = useRef(0);
+  const lastAudioLevelRef = useRef(0);
+  const lastSpeakingRef = useRef(false);
 
   useEffect(() => {
     if (!stream || stream.getAudioTracks().length === 0) {
@@ -50,9 +53,20 @@ export function useAudioAnalyzer(stream: MediaStream | null): AudioAnalyzerResul
 
         const average = sum / bufferLength;
         const normalizedLevel = Math.min(1, average / 128);
+        const speaking = normalizedLevel > 0.08;
+        const now = performance.now();
 
-        setAudioLevel(normalizedLevel);
-        setIsSpeaking(normalizedLevel > 0.08);
+        // Audio samples arrive every frame. Keep speech animation responsive
+        // while limiting UI updates to 20 fps and ignoring tiny level changes.
+        if (speaking !== lastSpeakingRef.current) {
+          lastSpeakingRef.current = speaking;
+          setIsSpeaking(speaking);
+        }
+        if (now - lastUiUpdateRef.current >= 50 && Math.abs(normalizedLevel - lastAudioLevelRef.current) >= 0.015) {
+          lastUiUpdateRef.current = now;
+          lastAudioLevelRef.current = normalizedLevel;
+          setAudioLevel(normalizedLevel);
+        }
 
         animationFrameRef.current = requestAnimationFrame(checkAudio);
       };

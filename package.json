@@ -7,6 +7,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
+    "test:security": "node --test audit/tests/security-regression.test.mjs",
+    "test:verification": "node --test audit/tests/verification-codec.test.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

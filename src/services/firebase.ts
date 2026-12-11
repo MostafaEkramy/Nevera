@@ -2,7 +2,6 @@ import { initializeApp, getApps, getApp, type FirebaseApp } from 'firebase/app';
 import { getAuth, type Auth } from 'firebase/auth';
 import { getFirestore, type Firestore } from 'firebase/firestore';
 import { getDatabase, type Database } from 'firebase/database';
-import { getStorage, type FirebaseStorage } from 'firebase/storage';
 
 const cleanEnv = (val?: string): string | undefined =>
   val ? val.trim().replace(/^["']|["']$/g, '') : undefined;
@@ -29,10 +28,9 @@ const app: FirebaseApp = getApps().length > 0 ? getApp() : initializeApp(firebas
 const auth: Auth = getAuth(app);
 
 const db: Firestore = getFirestore(app);
-const storage: FirebaseStorage = getStorage(app);
 const realtimeDb: Database | null = firebaseConfig.databaseURL
   ? getDatabase(app, firebaseConfig.databaseURL)
   : null;
 
-export { app, auth, db, storage, realtimeDb };
+export { app, auth, db, realtimeDb };
 export default app;

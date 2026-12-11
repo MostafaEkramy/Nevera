@@ -3,6 +3,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Mail, Lock, User, Phone, GraduationCap, Briefcase, Clock, ShieldCheck, AlertCircle, FileText, MapPin } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { VerificationFileError, verificationKinds } from '@/services/verificationRegistration';
+import { VERIFICATION_CONTENT_TYPES, VERIFICATION_MAX_BYTES } from '@/utils/verificationCodec';
 import { validateEmail, validatePhone } from '@/utils/helpers';
 import Input from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
@@ -63,11 +65,11 @@ export const RegisterPage: React.FC = () => {
         errs.universityName = t('validation.required');
       }
       for (const [field, file] of Object.entries(verificationDocuments)) {
-        if (!file) errs[field] = 'This document is required.';
-        else if (!['application/pdf', 'image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-          errs[field] = 'Upload a PDF, JPG, PNG, or WEBP file.';
-        } else if (file.size > 10 * 1024 * 1024) {
-          errs[field] = 'Each document must be 10 MB or smaller.';
+        if (!file) errs[field] = t('validation.required');
+        else if (!VERIFICATION_CONTENT_TYPES.includes(file.type)) {
+          errs[field] = t('auth.register.fileType');
+        } else if (file.size === 0 || file.size > VERIFICATION_MAX_BYTES) {
+          errs[field] = t('auth.register.fileSize');
         }
       }
     }
@@ -78,7 +80,7 @@ export const RegisterPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!validate()) return;
+    if (loading || !validate()) return;
 
     setLoading(true);
     try {
@@ -110,8 +112,17 @@ export const RegisterPage: React.FC = () => {
 
       navigate('/');
     } catch (err: unknown) {
-      console.error('Registration error:', err);
-      toast.error(t('auth.errors.generic'));
+      if (err instanceof VerificationFileError) {
+        const message = t('auth.register.unreadableDocument');
+        setErrors(current => ({ ...current, [err.kind]: message }));
+        toast.error(message);
+      } else {
+        const code = (err as { code?: string } | null)?.code;
+        const key = code === 'auth/email-already-in-use' ? 'emailInUse'
+          : code === 'auth/network-request-failed' || code === 'unavailable' ? 'networkError'
+          : 'generic';
+        toast.error(t('auth.errors.' + key));
+      }
     } finally {
       setLoading(false);
     }
@@ -137,6 +148,7 @@ export const RegisterPage: React.FC = () => {
         <div className="grid grid-cols-2 p-1.5 rounded-2xl bg-stone-100 dark:bg-stone-900 border border-[var(--border-color)]">
           <button
             type="button"
+            disabled={loading}
             onClick={() => {
               setRole('customer');
               setVerificationDocuments({ nationalId: null, syndicateCard: null, practiceLicense: null });
@@ -151,6 +163,7 @@ export const RegisterPage: React.FC = () => {
           </button>
           <button
             type="button"
+            disabled={loading}
             onClick={() => setRole('pharmacist')}
             className={`py-2 text-xs font-bold rounded-xl transition-all ${
               role === 'pharmacist'
@@ -177,7 +190,9 @@ export const RegisterPage: React.FC = () => {
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
             error={errors.fullName}
-            placeholder="Your Name"
+            maxLength={120}
+            autoComplete="name"
+            placeholder={t('auth.register.fullName')}
             required
           />
 
@@ -188,7 +203,9 @@ export const RegisterPage: React.FC = () => {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             error={errors.email}
-            placeholder="name@example.com"
+            maxLength={254}
+            autoComplete="email"
+            placeholder={t('auth.register.email')}
             required
           />
 
@@ -223,7 +240,9 @@ export const RegisterPage: React.FC = () => {
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             error={errors.phone}
-            placeholder="+20 10 1234 5678"
+            maxLength={32}
+            autoComplete="tel"
+            placeholder={t('auth.register.phone')}
             required={role === 'pharmacist'}
           />
 
@@ -231,13 +250,14 @@ export const RegisterPage: React.FC = () => {
           {role === 'pharmacist' && (
             <div className="pt-2 border-t border-[var(--border-subtle)] flex flex-col gap-4">
               <Input
-                label="Pharmacy / practice address"
+                label={t('auth.register.practiceAddress')}
                 icon={MapPin}
                 required
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
                 error={errors.address}
-                placeholder="City, area, and street"
+                maxLength={300}
+                placeholder={t('auth.register.practiceAddress')}
               />
               <Input
                 label={t('auth.register.universityName')}
@@ -246,6 +266,7 @@ export const RegisterPage: React.FC = () => {
                 value={universityName}
                 onChange={(e) => setUniversityName(e.target.value)}
                 error={errors.universityName}
+                maxLength={160}
                 placeholder={t('auth.register.universityName')}
               />
 
@@ -255,7 +276,8 @@ export const RegisterPage: React.FC = () => {
                   icon={Briefcase}
                   value={specialization}
                   onChange={(e) => setSpecialization(e.target.value)}
-                  placeholder="Clinical Dermatology"
+                  maxLength={160}
+                  placeholder={t('auth.register.specialization')}
                 />
 
                 <Input
@@ -265,21 +287,21 @@ export const RegisterPage: React.FC = () => {
                   value={experience}
                   onChange={(e) => setExperience(e.target.value)}
                   min="0"
+                  max="80"
                 />
               </div>
 
               <div className="grid grid-cols-1 gap-3">
-                {([
-                  ['nationalId', 'National ID card'],
-                  ['syndicateCard', 'Pharmacists syndicate card'],
-                  ['practiceLicense', 'Professional practice license'],
-                ] as const).map(([field, label]) => (
+                {verificationKinds.map(field => (
                   <label key={field} className="flex flex-col gap-1.5 text-xs font-semibold text-[var(--text-secondary)]">
-                    <span className="flex items-center gap-2"><FileText className="w-4 h-4 text-burgundy-primary" />{label} *</span>
+                    <span className="flex items-center gap-2"><FileText className="w-4 h-4 text-burgundy-primary" />{t('auth.register.' + field)} *</span>
                     <input
                       type="file"
                       accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
                       required
+                      disabled={loading}
+                      aria-invalid={Boolean(errors[field])}
+                      aria-describedby={errors[field] ? field + '-error' : 'verification-file-hint'}
                       onChange={(event) => {
                         const file = event.target.files?.[0] || null;
                         setVerificationDocuments((current) => ({ ...current, [field]: file }));
@@ -287,10 +309,10 @@ export const RegisterPage: React.FC = () => {
                       }}
                       className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-3 py-2.5 text-xs text-[var(--text-primary)] file:me-3 file:rounded-lg file:border-0 file:bg-burgundy-primary/10 file:px-3 file:py-1.5 file:text-burgundy-primary"
                     />
-                    {errors[field] && <span className="text-rose-600 font-normal">{errors[field]}</span>}
+                    {errors[field] && <span id={field + '-error'} className="text-rose-600 font-normal">{errors[field]}</span>}
                   </label>
                 ))}
-                <p className="text-[11px] text-[var(--text-muted)]">PDF or image files, up to 10 MB each. Only administrators can review these documents.</p>
+                <p id="verification-file-hint" className="text-[11px] text-[var(--text-muted)]">{t('auth.register.fileHint')}</p>
               </div>
             </div>
           )}
@@ -302,7 +324,7 @@ export const RegisterPage: React.FC = () => {
             fullWidth
             className="mt-2 font-bold shadow-md"
           >
-            {t('auth.register.button')}
+            {t(loading && role === 'pharmacist' ? 'auth.register.savingDocuments' : 'auth.register.button')}
           </Button>
         </form>
 

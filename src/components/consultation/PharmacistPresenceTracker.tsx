@@ -9,7 +9,7 @@ export const PharmacistPresenceTracker: React.FC = () => {
   const { user, userProfile, pharmacistProfile } = useAuth();
 
   useEffect(() => {
-    if (!user || userProfile?.role !== 'pharmacist' || pharmacistProfile?.status !== 'approved' || !realtimeDb) return;
+    if (!user || userProfile?.disabled || userProfile?.role !== 'pharmacist' || pharmacistProfile?.status !== 'approved' || !realtimeDb) return;
     const database = realtimeDb;
 
     let connectionRef: DatabaseReference | null = null;
@@ -28,8 +28,12 @@ export const PharmacistPresenceTracker: React.FC = () => {
         await set(nextRef, true);
         const profileRef = doc(db, 'pharmacistProfiles', user.uid);
         const profileSnap = await getDoc(profileRef);
-        const assignedCalls = await getDocs(query(collection(db, 'consultations'), where('pharmacistId', '==', user.uid)));
-        const hasAssignedCall = assignedCalls.docs.some((call) => ['ringing', 'accepted', 'inCall'].includes(call.data().status));
+        const activeCalls = await getDocs(query(
+          collection(db, 'consultations'),
+          where('pharmacistId', '==', user.uid),
+          where('status', 'in', ['ringing', 'accepted', 'inCall'])
+        ));
+        const hasAssignedCall = !activeCalls.empty;
         if (profileSnap.exists() && profileSnap.data().status === 'approved' && !hasAssignedCall && profileSnap.data().availability !== 'available') {
           await updateDoc(profileRef, { availability: 'available', updatedAt: serverTimestamp() });
         }
@@ -45,7 +49,7 @@ export const PharmacistPresenceTracker: React.FC = () => {
         void remove(connectionRef);
       }
     };
-  }, [user, userProfile?.role, pharmacistProfile?.status]);
+  }, [user, userProfile?.disabled, userProfile?.role, pharmacistProfile?.status]);
 
   return null;
 };

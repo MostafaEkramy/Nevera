@@ -2,14 +2,18 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
     function isOwner(userId) {
-      return request.auth != null && request.auth.uid == userId;
+      return request.auth != null && request.auth.uid == userId &&
+        (!firestore.exists(/databases/(default)/documents/users/$(userId)) ||
+         firestore.get(/databases/(default)/documents/users/$(userId)).data.get('disabled', false) != true);
     }
 
     function isAdmin() {
       return request.auth != null && (
         request.auth.token.admin == true ||
-        request.auth.token.email == 'nevera@gmail.com' ||
-        firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'admin'
+        (request.auth.token.email == 'nevera@gmail.com' && request.auth.token.email_verified == true)
+      ) && (
+        !firestore.exists(/databases/(default)/documents/users/$(request.auth.uid)) ||
+        firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.get('disabled', false) != true
       );
     }
 

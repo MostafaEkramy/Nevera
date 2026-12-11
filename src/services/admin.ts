@@ -8,12 +8,18 @@ import {
   query,
   where,
   getDoc,
+  getDocFromServer,
+  getCountFromServer,
+  limit,
+  orderBy,
+  runTransaction,
   serverTimestamp,
+  writeBatch,
+  type DocumentData,
 } from 'firebase/firestore';
-import { getBytes, ref as storageRef } from 'firebase/storage';
-import { db } from './firebase';
-import { storage } from './firebase';
-import type { User, UserRole, PharmacistProfile, Category, Brand, Order, Doctor, DoctorAppointment } from '@/types';
+import { app, db } from './firebase';
+import { decodeVerificationFile, validateVerificationSignature, VERIFICATION_CONTENT_TYPES, VERIFICATION_MAX_BYTES, VERIFICATION_MAX_PARTS, VERIFICATION_PART_CHARS } from '@/utils/verificationCodec';
+import type { User, UserRole, PharmacistProfile, Category, Brand, Order, Doctor, DoctorAppointment, PharmacistVerificationKind, VerificationFileDescriptor } from '@/types';
 
 export interface AdminDashboardStats {
   totalCustomers: number;
@@ -27,40 +33,28 @@ export interface AdminDashboardStats {
 
 export async function getAdminDashboardStats(): Promise<AdminDashboardStats> {
   try {
-    const [usersSnap, pharmSnap, prodSnap, ordersSnap] = await Promise.all([
-      getDocs(collection(db, 'users')),
-      getDocs(collection(db, 'pharmacistProfiles')),
-      getDocs(collection(db, 'products')),
-      getDocs(collection(db, 'orders')),
+    const [customersCount, approvedPharmacists, pendingApps, totalProducts, totalOrders, pendingOrders, recentOrdersSnap] = await Promise.all([
+      getCountFromServer(query(collection(db, 'users'), where('role', '==', 'customer'))),
+      getCountFromServer(query(collection(db, 'pharmacistProfiles'), where('status', '==', 'approved'))),
+      getCountFromServer(query(collection(db, 'pharmacistProfiles'), where('status', '==', 'pending'))),
+      getCountFromServer(collection(db, 'products')),
+      getCountFromServer(collection(db, 'orders')),
+      getCountFromServer(query(collection(db, 'orders'), where('status', '==', 'pending'))),
+      getDocs(query(collection(db, 'orders'), orderBy('createdAt', 'desc'), limit(5))),
     ]);
 
-    const users = usersSnap.docs.map((d) => d.data() as User);
-    const customersCount = users.filter((u) => u.role === 'customer').length;
-
-    const pharmacists = pharmSnap.docs.map((d) => d.data() as PharmacistProfile);
-    const totalPharmacists = pharmacists.filter((p) => p.status === 'approved').length;
-    const pendingApps = pharmacists.filter((p) => p.status === 'pending').length;
-
-    const totalProducts = prodSnap.size;
-
-    const orders = ordersSnap.docs.map((d) => ({
+    const recentOrders = recentOrdersSnap.docs.map((d) => ({
       id: d.id,
       ...(d.data() as Omit<Order, 'id'>),
     }));
-    const totalOrders = orders.length;
-    const pendingOrders = orders.filter((o) => o.status === 'pending').length;
-
-    const recentOrders = orders
-      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-      .slice(0, 5);
 
     return {
-      totalCustomers: customersCount,
-      totalPharmacists,
-      pendingApplications: pendingApps,
-      totalProducts,
-      totalOrders,
-      pendingOrders,
+      totalCustomers: customersCount.data().count,
+      totalPharmacists: approvedPharmacists.data().count,
+      pendingApplications: pendingApps.data().count,
+      totalProducts: totalProducts.data().count,
+      totalOrders: totalOrders.data().count,
+      pendingOrders: pendingOrders.data().count,
       recentOrders,
     };
   } catch (err) {
@@ -107,40 +101,60 @@ export async function updateAdminUser(
     disabled: boolean;
   }
 ): Promise<void> {
-  await updateDoc(doc(db, 'users', uid), {
-    displayName: data.displayName.trim(),
-    phone: data.phone.trim(),
-    role: data.role,
-    disabled: data.disabled,
-    updatedAt: serverTimestamp(),
-  });
-
-  if (data.role === 'pharmacist') {
-    await setDoc(
-      doc(db, 'pharmacistProfiles', uid),
-      {
+  await runTransaction(db, async transaction => {
+    const profile = doc(db, 'pharmacistProfiles', uid);
+    const current = data.role === 'pharmacist' ? await transaction.get(profile) : undefined;
+    transaction.update(doc(db, 'users', uid), {
+      displayName: data.displayName.trim(),
+      phone: data.phone.trim(),
+      role: data.role,
+      disabled: data.disabled,
+      updatedAt: serverTimestamp(),
+    });
+    // Editing a pending application must keep its review status and education.
+    if (current && !current.exists()) {
+      transaction.set(profile, {
         userId: uid,
-        licenseNumber: 'ADMIN-GRANTED',
+        universityName: '',
         specialization: 'Dermatological Skincare',
-        yearsOfExperience: 1,
+        yearsOfExperience: 0,
         status: 'approved',
         availability: 'offline',
         bio: '',
         approvedAt: new Date().toISOString(),
         rejectedReason: '',
+        createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-      },
-      { merge: true }
-    );
-  }
+      });
+    }
+  });
 }
 
 export async function deleteAdminUser(uid: string): Promise<void> {
-  await Promise.all([
-    deleteDoc(doc(db, 'users', uid)),
-    deleteDoc(doc(db, 'customerProfiles', uid)).catch(() => {}),
-    deleteDoc(doc(db, 'pharmacistProfiles', uid)).catch(() => {}),
-  ]);
+  const verificationRef = doc(db, 'pharmacistVerificationDocuments', uid);
+  const verification = await getDocFromServer(verificationRef);
+  let batch = writeBatch(db);
+  if (verification.data()?.formatVersion === 2) {
+    // Include staged parts from earlier attempts. A missing part is safe to delete again.
+    let count = 0;
+    for (const kind of ['nationalId', 'syndicateCard', 'practiceLicense'] as const) {
+      for (let index = 0; index < VERIFICATION_MAX_PARTS; index++) {
+        if (count === 8) {
+          await batch.commit();
+          batch = writeBatch(db);
+          count = 0;
+        }
+        batch.delete(doc(verificationRef, 'verificationChunks', `${kind}-${index}`));
+        count++;
+      }
+    }
+    // Keep the parent and profiles until cleanup succeeds so a failed deletion can be retried.
+    batch.delete(verificationRef);
+  }
+  batch.delete(doc(db, 'customerProfiles', uid));
+  batch.delete(doc(db, 'pharmacistProfiles', uid));
+  batch.delete(doc(db, 'users', uid));
+  await batch.commit();
 }
 
 export async function getPharmacistApplications(status?: string): Promise<
@@ -156,14 +170,12 @@ export async function getPharmacistApplications(status?: string): Promise<
     const list = await Promise.all(
       snap.docs.map(async (d) => {
         const pData = d.data() as PharmacistProfile;
-        const uSnap = await getDocs(
-          query(collection(db, 'users'), where('uid', '==', pData.userId))
-        );
+        const uSnap = await getDoc(doc(db, 'users', pData.userId));
         let displayName = 'Pharmacist';
         let email = '';
         let phone = '';
-        if (!uSnap.empty) {
-          const u = uSnap.docs[0].data() as User;
+        if (uSnap.exists()) {
+          const u = uSnap.data() as User;
           displayName = u.displayName || displayName;
           email = u.email || '';
           phone = u.phone || '';
@@ -175,23 +187,79 @@ export async function getPharmacistApplications(status?: string): Promise<
     );
 
     return list;
-  } catch (err) {
-    console.error('Error fetching pharmacist applications:', err);
-    return [];
+  } catch {
+    throw new Error('Unable to load pharmacist applications.');
   }
+}
+
+export class VerificationDocumentError extends Error {
+  readonly reason: 'invalid' | 'legacyUnavailable';
+
+  constructor(reason: 'invalid' | 'legacyUnavailable') {
+    super(reason);
+    this.reason = reason;
+  }
+}
+
+function readVerificationDescriptor(value?: DocumentData): VerificationFileDescriptor {
+  if (!value || !VERIFICATION_CONTENT_TYPES.includes(value.contentType) ||
+      !(value.encoding === 'base64' || (value.encoding === 'gzip-base64' && value.contentType === 'application/pdf')) ||
+      !Number.isInteger(value.originalBytes) || value.originalBytes < 1 || value.originalBytes > VERIFICATION_MAX_BYTES ||
+      !Number.isInteger(value.partCount) || value.partCount < 1 || value.partCount > VERIFICATION_MAX_PARTS) {
+    throw new VerificationDocumentError('invalid');
+  }
+  return { contentType: value.contentType, encoding: value.encoding, originalBytes: value.originalBytes, partCount: value.partCount };
 }
 
 export async function getPharmacistVerificationDocument(
   userId: string,
-  kind: 'nationalId' | 'syndicateCard' | 'practiceLicense'
-): Promise<{ url: string; contentType: string } | null> {
-  const snap = await getDoc(doc(db, 'pharmacistVerificationDocuments', userId));
-  if (!snap.exists()) return null;
-  const entry = snap.data()[kind] as { path?: string; contentType?: string } | undefined;
-  if (!entry?.path) return null;
-  const bytes = await getBytes(storageRef(storage, entry.path), 10 * 1024 * 1024);
-  const blob = new Blob([bytes], { type: entry.contentType || 'application/octet-stream' });
-  return { url: URL.createObjectURL(blob), contentType: blob.type };
+  kind: PharmacistVerificationKind
+): Promise<Blob | null> {
+  const parent = await getDocFromServer(doc(db, 'pharmacistVerificationDocuments', userId));
+  if (!parent.exists()) return null;
+  const manifest = parent.data();
+  const entry = manifest[kind];
+  if (manifest.formatVersion === 2) {
+    const metadata = readVerificationDescriptor(entry);
+    const parts: string[] = [];
+    const readConcurrency = 4;
+    for (let start = 0; start < metadata.partCount; start += readConcurrency) {
+      const length = Math.min(readConcurrency, metadata.partCount - start);
+      const group = await Promise.all(Array.from({ length }, async (_, offset) => {
+        const index = start + offset;
+        const part = (await getDocFromServer(doc(parent.ref, 'verificationChunks', `${kind}-${index}`))).data();
+        if (part?.kind !== kind || part.index !== index || typeof part.data !== 'string' ||
+            part.data.length === 0 || part.data.length > VERIFICATION_PART_CHARS) {
+          throw new VerificationDocumentError('invalid');
+        }
+        return part.data as string;
+      }));
+      parts.push(...group);
+    }
+    try {
+      return await decodeVerificationFile(metadata, parts);
+    } catch {
+      throw new VerificationDocumentError('invalid');
+    }
+  }
+
+  if (manifest.formatVersion !== undefined) throw new VerificationDocumentError('invalid');
+  if (!entry) return null;
+  if (entry.path !== `pharmacist-verifications/${userId}/${kind}` ||
+      !VERIFICATION_CONTENT_TYPES.includes(entry.contentType)) throw new VerificationDocumentError('invalid');
+  let bytes: ArrayBuffer;
+  try {
+    const { getBytes, getStorage, ref } = await import('firebase/storage');
+    bytes = await getBytes(ref(getStorage(app), entry.path), VERIFICATION_MAX_BYTES);
+  } catch {
+    throw new VerificationDocumentError('legacyUnavailable');
+  }
+  try {
+    validateVerificationSignature(new Uint8Array(bytes).subarray(0, 12), entry.contentType);
+  } catch {
+    throw new VerificationDocumentError('invalid');
+  }
+  return new Blob([bytes], { type: entry.contentType });
 }
 
 export async function getDoctorsForAdmin(): Promise<Doctor[]> {

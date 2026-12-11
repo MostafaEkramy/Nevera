@@ -183,16 +183,7 @@ export async function getAllOrders(statusFilter?: OrderStatus): Promise<Order[]>
     return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Order, 'id'>) }));
   } catch (err) {
     console.error('Error getting all orders:', err);
-    try {
-      const snap = await getDocs(collection(db, 'orders'));
-      let list = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Order, 'id'>) }));
-      if (statusFilter) {
-        list = list.filter((o) => o.status === statusFilter);
-      }
-      return list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-    } catch {
-      return [];
-    }
+    return [];
   }
 }
 

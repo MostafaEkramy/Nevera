@@ -17,10 +17,6 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             {
-              name: 'three-vendor',
-              test: /node_modules[\\/](three|@react-three)[\\/]/,
-            },
-            {
               name: 'firebase-vendor',
               test: /node_modules[\\/](firebase|@firebase)[\\/]/,
             },

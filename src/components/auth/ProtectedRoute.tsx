@@ -25,10 +25,15 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
+  // A Firebase Auth session without an active application profile must not be
+  // treated as a customer by default. This also makes account disablement fail closed.
+  if (!userProfile || userProfile.disabled) {
+    return <Navigate to="/unauthorized" replace />;
+  }
+
   // If specific roles are required
   if (allowedRoles && allowedRoles.length > 0) {
-    const isMasterAdmin = user?.email?.toLowerCase().trim() === 'nevera@gmail.com';
-    const currentRole = isMasterAdmin ? 'admin' : (userProfile?.role || 'customer');
+    const currentRole = userProfile.role;
 
     if (!allowedRoles.includes(currentRole)) {
       return <Navigate to="/unauthorized" replace />;

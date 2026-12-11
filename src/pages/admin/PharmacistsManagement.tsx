@@ -1,42 +1,49 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { UserCheck, Check, X, Ban, GraduationCap, Clock, Download } from 'lucide-react';
+import { Check, X, Ban, GraduationCap, Clock, Download, Loader2 } from 'lucide-react';
 import {
   getPharmacistApplications,
   approvePharmacist,
   rejectPharmacist,
   suspendPharmacist,
   getPharmacistVerificationDocument,
+  VerificationDocumentError,
 } from '@/services/admin';
-import type { PharmacistProfile } from '@/types';
+import type { PharmacistProfile, PharmacistVerificationKind } from '@/types';
 import StatusBadge from '@/components/ui/StatusBadge';
 import Button from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
 import toast from 'react-hot-toast';
 
 export const PharmacistsManagement: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isArabic = i18n.language.startsWith('ar');
   const [activeTab, setActiveTab] = useState<'pending' | 'approved' | 'suspended'>('pending');
   const [pharmacists, setPharmacists] = useState<
     (PharmacistProfile & { displayName?: string; email?: string; phone?: string; address?: string })[]
   >([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  const [downloading, setDownloading] = useState('');
 
   // Reject modal state
   const [rejectModalOpen, setRejectModalOpen] = useState(false);
   const [selectedPharmacistId, setSelectedPharmacistId] = useState('');
   const [rejectionReason, setRejectionReason] = useState('');
 
-  const loadData = () => {
-    setLoading(true);
-    getPharmacistApplications()
-      .then(setPharmacists)
-      .finally(() => setLoading(false));
-  };
+  const loadData = () => setRefresh((previous) => previous + 1);
 
   useEffect(() => {
-    loadData();
-  }, []);
+    let active = true;
+    setLoading(true);
+    setLoadFailed(false);
+    getPharmacistApplications(activeTab)
+      .then((items) => { if (active) setPharmacists(items); })
+      .catch(() => { if (active) setLoadFailed(true); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [activeTab, refresh]);
 
   const handleApprove = async (userId: string) => {
     try {
@@ -71,24 +78,39 @@ export const PharmacistsManagement: React.FC = () => {
     }
   };
 
-  const handleDocumentDownload = async (userId: string, kind: 'nationalId' | 'syndicateCard' | 'practiceLicense', label: string) => {
+  const handleDocumentDownload = async (userId: string, kind: PharmacistVerificationKind) => {
+    if (downloading) return;
+    setDownloading(`${userId}/${kind}`);
     try {
       const file = await getPharmacistVerificationDocument(userId, kind);
       if (!file) {
-        toast.error('This document was not uploaded.');
+        toast.error(isArabic ? 'لم يتم رفع هذا المستند.' : 'This document was not uploaded.');
         return;
       }
+      const extensions: Record<string, string> = { 'application/pdf': 'pdf', 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
       const link = document.createElement('a');
-      link.href = file.url;
-      const extension = file.contentType === 'application/pdf' ? '.pdf' : `.${file.contentType.split('/')[1] || 'bin'}`;
-      link.download = `${userId}-${label.toLowerCase().replaceAll(' ', '-')}${extension}`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(file.url), 60_000);
+      const url = URL.createObjectURL(file);
+      try {
+        link.href = url;
+        link.download = `${userId}-${kind}.${extensions[file.type]}`;
+        document.body.appendChild(link);
+        link.click();
+      } finally {
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+      }
     } catch (error) {
-      console.error('Unable to download pharmacist verification document:', error);
-      toast.error('Could not load this document. Check Firebase Storage rules.');
+      if (error instanceof VerificationDocumentError && error.reason === 'legacyUnavailable') {
+        toast.error(isArabic
+          ? 'تعذّر تحميل المستند القديم من Firebase Storage. تأكّد من أن الملف ما زال متاحًا وأن لديك صلاحية الوصول.'
+          : 'This older file could not be retrieved from Firebase Storage. Check that the original file and bucket are accessible.');
+      } else if (error instanceof VerificationDocumentError) {
+        toast.error(isArabic ? 'بيانات المستند غير مكتملة أو غير صالحة.' : 'This document is incomplete or invalid.');
+      } else {
+        toast.error(t('common.errorMessage'));
+      }
+    } finally {
+      setDownloading('');
     }
   };
 
@@ -126,7 +148,12 @@ export const PharmacistsManagement: React.FC = () => {
 
       {/* Grid of Application Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {filtered.length === 0 ? (
+        {loading || loadFailed ? (
+          <p role="status" className="col-span-full py-16 text-center text-xs text-[var(--text-muted)]">
+            {t(loading ? 'common.loading' : 'common.errorMessage')}
+            {loadFailed && <button type="button" onClick={loadData} className="ms-2 underline">{isArabic ? 'حاول مرة أخرى' : 'Retry'}</button>}
+          </p>
+        ) : filtered.length === 0 ? (
           <p className="col-span-full py-16 text-center text-xs text-[var(--text-muted)]">
             No pharmacists found under the "{activeTab}" category.
           </p>
@@ -168,17 +195,20 @@ export const PharmacistsManagement: React.FC = () => {
 
                 <div className="flex flex-wrap gap-2 pt-1">
                   {([
-                    ['nationalId', 'National ID'],
-                    ['syndicateCard', 'Syndicate card'],
-                    ['practiceLicense', 'Practice license'],
+                    ['nationalId', isArabic ? 'البطاقة الشخصية' : 'National ID'],
+                    ['syndicateCard', isArabic ? 'كارنيه النقابة' : 'Syndicate card'],
+                    ['practiceLicense', isArabic ? 'ترخيص مزاولة المهنة' : 'Practice license'],
                   ] as const).map(([kind, label]) => (
                     <button
                       key={kind}
                       type="button"
-                      onClick={() => handleDocumentDownload(pharm.userId, kind, label)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--text-secondary)] hover:border-burgundy-primary hover:text-burgundy-primary"
+                      onClick={() => handleDocumentDownload(pharm.userId, kind)}
+                      disabled={Boolean(downloading)}
+                      aria-busy={downloading === `${pharm.userId}/${kind}`}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--text-secondary)] hover:border-burgundy-primary hover:text-burgundy-primary disabled:opacity-60"
                     >
-                      <Download className="h-3.5 w-3.5" /> {label}
+                      {downloading === `${pharm.userId}/${kind}` ? <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" /> : <Download aria-hidden="true" className="h-3.5 w-3.5" />}
+                      {label}
                     </button>
                   ))}
                 </div>

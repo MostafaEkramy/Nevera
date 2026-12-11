@@ -13,8 +13,9 @@ import { requestConsultation } from '@/services/consultations';
 import type { Consultation } from '@/types';
 import Button from '@/components/ui/Button';
 import ConsultationQueue from '@/components/consultation/ConsultationQueue';
-import AudioCallInterface from '@/components/consultation/AudioCallInterface';
 import toast from 'react-hot-toast';
+
+const AudioCallInterface = React.lazy(() => import('@/components/consultation/AudioCallInterface'));
 
 export const ConsultationPage: React.FC = () => {
   const { t } = useTranslation();
@@ -46,7 +47,6 @@ export const ConsultationPage: React.FC = () => {
     if (!user || !patientName.trim() || !patientAge || !patientProblem.trim()) return;
     setRequesting(true);
     try {
-      const customerName = userProfile?.displayName || user.email?.split('@')[0] || 'Client';
       const skinSummary = customerProfile
         ? {
             skinType: customerProfile.skinType || 'normal',
@@ -54,7 +54,7 @@ export const ConsultationPage: React.FC = () => {
             allergies: customerProfile.allergies || [],
           }
         : undefined;
-      const cId = await requestConsultation(user.uid, customerName, skinSummary, {
+      const cId = await requestConsultation(user.uid, skinSummary, {
         name: patientName.trim(),
         age: Number(patientAge),
         problem: patientProblem.trim(),

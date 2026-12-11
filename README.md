@@ -47,7 +47,7 @@ As specified by the NEVERA architecture, the public navigation bar contains exac
 - Direct audio consultations with human pharmacists.
 
 ### 2. Pharmacist Portal (`/pharmacist`)
-- **Approval Flow**: Pharmacists register with their license number, clinical specialization, and years of experience. Must be verified and approved by the Administrator before receiving calls.
+- **Approval flow**: Pharmacists submit their details, national ID, syndicate card and practice license. Administrators review the documents before approving applications. New files are compressed when this saves space and stored as private Base64 parts in Firestore on Spark.
 - **Availability Toggle**: Real-time status toggle (`Available`, `Busy`, `Offline`).
 - **Consultation Room (`/pharmacist/room`)**: Live incoming call notifications, patient dossier, clinical notes editor, and product recommendations.
 - **Skincare Routine Builder (`/pharmacist/routines`)**: Design personalized morning and evening routines with dosage and instructions for patients.
@@ -96,7 +96,7 @@ In accordance with NEVERA's specification, this version implements an **Order Ma
 - **Framework**: React 19 + TypeScript (strict types, zero lint warnings)
 - **Build Tool**: Vite 8 with `@tailwindcss/vite`
 - **Styling**: Tailwind CSS v4 with custom NEVERA theme tokens and design system variables
-- **Backend / Database**: Google Firebase (Authentication, Firestore, Storage)
+- **Backend / Database**: Firebase Authentication, Firestore and Realtime Database. The administrator can also retrieve historical documents from a previously configured Cloud Storage bucket.
 - **3D Graphics**: Three.js, `@react-three/fiber`, `@react-three/drei`
 - **Audio / WebRTC**: Native WebRTC `RTCPeerConnection` + Web Audio API `AudioContext`
 - **Internationalization**: `i18next` + `react-i18next` (English + Arabic)
@@ -126,16 +126,17 @@ Verify that `.env` contains your Firebase credentials:
 VITE_FIREBASE_API_KEY=your_api_key
 VITE_FIREBASE_AUTH_DOMAIN=your_project.firebaseapp.com
 VITE_FIREBASE_PROJECT_ID=your_project_id
-VITE_FIREBASE_STORAGE_BUCKET=your_project.firebasestorage.app
+# Optional for historical documents saved in Cloud Storage
+VITE_FIREBASE_STORAGE_BUCKET=
 VITE_FIREBASE_MESSAGING_SENDER_ID=your_sender_id
 VITE_FIREBASE_APP_ID=your_app_id
 VITE_FIREBASE_MEASUREMENT_ID=your_measurement_id
 ```
 
 ### 4. Deploying Security Rules
-Deploy `firestore.rules` to your Firebase project:
+For manual setup on Spark, see the [Firestore rules and index instructions](audit/FIREBASE_RULES_INSTALL.md). For a CLI release of those same files:
 ```bash
-firebase deploy --only firestore:rules
+firebase deploy --only firestore:rules,firestore:indexes
 ```
 
 ### 5. Running the Application

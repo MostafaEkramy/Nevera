@@ -40,12 +40,19 @@ export interface PharmacistProfile {
   rejectedReason: string;
 }
 
-export interface PharmacistVerificationDocuments {
-  address?: string;
-  nationalId: { path: string; contentType: string };
-  syndicateCard: { path: string; contentType: string };
-  practiceLicense: { path: string; contentType: string };
+export type PharmacistVerificationKind = 'nationalId' | 'syndicateCard' | 'practiceLicense';
+
+export interface VerificationFileDescriptor {
+  contentType: string;
+  encoding: 'base64' | 'gzip-base64';
+  originalBytes: number;
+  partCount: number;
 }
+
+export type PharmacistVerificationDocuments = { address?: string } & (
+  | ({ formatVersion: 2 } & Record<PharmacistVerificationKind, VerificationFileDescriptor>)
+  | ({ formatVersion?: never } & Record<PharmacistVerificationKind, { path: string; contentType: string }>)
+);
 
 export type PharmacistAvailability = 'offline' | 'available' | 'busy';
 
@@ -193,6 +200,7 @@ export interface DoctorAppointment {
 export interface Consultation {
   id: string;
   customerId: string;
+  queueVersion?: number;
   customerName: string;
   customerSkinSummary?: CustomerSkinSummary;
   customerIntake?: ConsultationIntake;

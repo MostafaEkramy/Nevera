@@ -12,7 +12,6 @@ import HomePage from '@/pages/HomePage';
 import StorePage from '@/pages/StorePage';
 import ProductPage from '@/pages/ProductPage';
 import CartPage from '@/pages/CartPage';
-import ConsultationPage from '@/pages/ConsultationPage';
 import ContactPage from '@/pages/ContactPage';
 import LoginPage from '@/pages/LoginPage';
 import RegisterPage from '@/pages/RegisterPage';
@@ -32,6 +31,7 @@ const ConsultationRoom = lazy(() => import('@/pages/pharmacist/ConsultationRoom'
 const PharmacistConsultationHistory = lazy(() => import('@/pages/pharmacist/ConsultationHistory'));
 const SkincareRoutineBuilder = lazy(() => import('@/pages/pharmacist/SkincareRoutineBuilder'));
 const PharmacistProfile = lazy(() => import('@/pages/pharmacist/PharmacistProfile'));
+const ConsultationPage = lazy(() => import('@/pages/ConsultationPage'));
 
 // Admin Portal (Lazy loaded)
 const AdminDashboard = lazy(() => import('@/pages/admin/AdminDashboard'));

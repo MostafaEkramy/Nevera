@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Timestamp } from 'firebase/firestore';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   subscribeToPharmacistIncoming,
@@ -8,6 +9,7 @@ import {
   tryClaimWaitingConsultation,
   acceptConsultation,
   rejectConsultation,
+  restorePharmacistAvailabilityIfIdle,
 } from '@/services/consultations';
 import type { Consultation, PharmacistProfile } from '@/types';
 import IncomingCallNotification from './IncomingCallNotification';
@@ -26,7 +28,7 @@ export const PharmacistIncomingCallListener: React.FC = () => {
   const [incomingCall, setIncomingCall] = useState<Consultation | null>(null);
   const claimingRef = useRef(false);
 
-  const isPharmacist = userProfile?.role === 'pharmacist';
+  const isPharmacist = userProfile?.role === 'pharmacist' && !userProfile.disabled;
   const isApproved = (liveProfile?.status || pharmacistProfile?.status) === 'approved';
   const availability = liveProfile?.availability || 'offline';
 
@@ -55,6 +57,15 @@ export const PharmacistIncomingCallListener: React.FC = () => {
     });
     return () => unsubscribe();
   }, [user, isPharmacist, isApproved]);
+
+  // A customer can cancel a ringing request while the pharmacist stays on the
+  // page. Release the busy flag only after checking for another active call.
+  useEffect(() => {
+    if (!user || !isPharmacist || !isApproved || incomingCall || availability !== 'busy') return;
+    void restorePharmacistAvailabilityIfIdle(user.uid).catch((error) => {
+      console.warn('Could not reconcile pharmacist availability:', error);
+    });
+  }, [user, isPharmacist, isApproved, incomingCall, availability]);
 
   // Listen to waiting queue when pharmacist is 'available' and has no active incoming ring
   useEffect(() => {
@@ -85,6 +96,25 @@ export const PharmacistIncomingCallListener: React.FC = () => {
 
   // Play gentle subtle ringtone pulse when an incoming call is ringing
   const incomingCallId = incomingCall?.id;
+  useEffect(() => {
+    if (!incomingCall || incomingCall.status !== 'ringing' || !user) return;
+    const rawUpdatedAt = (incomingCall as Consultation & { updatedAt?: unknown }).updatedAt;
+    const updatedAtMs = rawUpdatedAt instanceof Timestamp
+      ? rawUpdatedAt.toMillis()
+      : Date.parse(incomingCall.startedAt);
+    const remainingMs = Number.isFinite(updatedAtMs)
+      ? Math.max(0, 45_000 - (Date.now() - updatedAtMs))
+      : 45_000;
+    const timeout = window.setTimeout(() => {
+      void rejectConsultation(incomingCall.id, user.uid).then(() => {
+        setIncomingCall(null);
+      }).catch((error) => {
+        console.warn('Could not return the missed call to the queue:', error);
+      });
+    }, remainingMs);
+    return () => window.clearTimeout(timeout);
+  }, [incomingCall, user]);
+
   useEffect(() => {
     if (!incomingCallId) return;
 

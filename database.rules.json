@@ -4,7 +4,7 @@
     ".write": false,
     "pharmacistPresence": {
       "$uid": {
-        ".read": "auth != null",
+        ".read": "auth != null && auth.uid === $uid",
         "$connectionId": {
           ".write": "auth != null && auth.uid === $uid",
           ".validate": "newData.val() === true"

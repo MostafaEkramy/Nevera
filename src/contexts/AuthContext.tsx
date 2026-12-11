@@ -8,8 +8,9 @@ import {
   logoutUser as apiLogout,
   resetUserPassword as apiResetPassword,
   updateUserProfile as apiUpdateProfile,
+  PRIMARY_ADMIN_EMAIL,
 } from '@/services/auth';
-import type { User, UserRole, PharmacistProfile, CustomerProfile } from '@/types';
+import type { User, PharmacistProfile, CustomerProfile } from '@/types';
 
 interface AuthContextType {
   user: FirebaseUser | null;
@@ -18,24 +19,7 @@ interface AuthContextType {
   customerProfile: CustomerProfile | null;
   loading: boolean;
   login: (email: string, pw: string) => Promise<FirebaseUser>;
-  register: (
-    email: string,
-    pw: string,
-    displayName: string,
-    role?: UserRole,
-    extraData?: {
-      phone?: string;
-      address?: string;
-      universityName?: string;
-      specialization?: string;
-      yearsOfExperience?: number;
-      verificationDocuments?: {
-        nationalId: File;
-        syndicateCard: File;
-        practiceLicense: File;
-      };
-    }
-  ) => Promise<User>;
+  register: typeof apiRegister;
   logout: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   updateProfile: (data: Partial<User>) => Promise<void>;
@@ -53,20 +37,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const fetchProfiles = async (uid: string) => {
     try {
-      // 1. Fetch user document & check optional Custom Claims
+      // Roles in Firestore are display data. Only trusted claims or the verified
+      // primary account can grant administrator access.
       const [userSnap, tokenResult] = await Promise.all([
         getDoc(doc(db, 'users', uid)),
         auth.currentUser?.getIdTokenResult().catch(() => null),
       ]);
+      const isTrustedAdmin = tokenResult?.claims?.admin === true ||
+        (tokenResult?.claims?.email_verified === true &&
+          typeof tokenResult.claims.email === 'string' &&
+          tokenResult.claims.email.toLowerCase() === PRIMARY_ADMIN_EMAIL);
 
       if (userSnap.exists()) {
         const uData = userSnap.data() as User;
-        if (
-          tokenResult?.claims?.admin === true ||
-          uData.email?.toLowerCase().trim() === 'nevera@gmail.com'
-        ) {
-          uData.role = 'admin';
-        }
+        uData.role = isTrustedAdmin ? 'admin' : uData.role === 'admin' ? 'customer' : uData.role;
         setUserProfile(uData);
 
         // 2. Fetch role-specific documents
@@ -82,11 +66,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
         }
       } else {
-        const currentEmail = auth.currentUser?.email?.toLowerCase().trim();
-        if (currentEmail === 'nevera@gmail.com') {
+        if (isTrustedAdmin) {
           setUserProfile({
             uid,
-            email: 'nevera@gmail.com',
+            email: auth.currentUser?.email || PRIMARY_ADMIN_EMAIL,
             displayName: auth.currentUser?.displayName || 'NEVERA Admin',
             role: 'admin',
             phone: '',
@@ -101,22 +84,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     } catch (err) {
       console.error('Failed to load user document from Firestore:', err);
-      const currentEmail = auth.currentUser?.email?.toLowerCase().trim();
-      if (currentEmail === 'nevera@gmail.com') {
-        setUserProfile({
-          uid,
-          email: 'nevera@gmail.com',
-          displayName: auth.currentUser?.displayName || 'NEVERA Admin',
-          role: 'admin',
-          phone: '',
-          photoURL: '',
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-          disabled: false,
-        });
-      } else {
-        setUserProfile(null);
-      }
+      // Fail closed when profile or token state cannot be verified.
+      setUserProfile(null);
     }
   };
 
@@ -136,9 +105,42 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => unsubscribe();
   }, []);
 
+  // Keep role and disabled state current in already-open sessions. This makes
+  // admin-driven account disablement take effect without waiting for a reload.
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    const unsubscribe = onSnapshot(
+      doc(db, 'users', user.uid),
+      (snapshot) => {
+        if (!snapshot.exists()) return;
+        void user.getIdTokenResult().then((tokenResult) => {
+          if (!active) return;
+          const data = { ...snapshot.data(), uid: snapshot.id } as User;
+          const isTrustedAdmin = tokenResult.claims.admin === true ||
+            (tokenResult.claims.email_verified === true &&
+              typeof tokenResult.claims.email === 'string' &&
+              tokenResult.claims.email.toLowerCase() === PRIMARY_ADMIN_EMAIL);
+          data.role = isTrustedAdmin ? 'admin' : data.role === 'admin' ? 'customer' : data.role;
+          setUserProfile(data);
+        }).catch(() => {
+          if (active) setUserProfile(null);
+        });
+      },
+      () => {
+        // Keep the last known profile during a temporary network interruption.
+      }
+    );
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [user]);
+
   // Live-sync pharmacist profile so admin approvals & availability update immediately without refresh
   useEffect(() => {
-    if (!user || userProfile?.role !== 'pharmacist') return;
+    if (!user || userProfile?.disabled || userProfile?.role !== 'pharmacist') return;
 
     const unsubscribe = onSnapshot(doc(db, 'pharmacistProfiles', user.uid), (snap) => {
       if (snap.exists()) {
@@ -147,7 +149,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
 
     return () => unsubscribe();
-  }, [user, userProfile?.role]);
+  }, [user, userProfile?.role, userProfile?.disabled]);
 
   const refreshProfile = async () => {
     if (user) {
@@ -161,25 +163,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return res;
   };
 
-  const register = async (
-    email: string,
-    pw: string,
-    displayName: string,
-    role: UserRole = 'customer',
-    extraData?: {
-      phone?: string;
-      address?: string;
-      universityName?: string;
-      specialization?: string;
-      yearsOfExperience?: number;
-      verificationDocuments?: {
-        nationalId: File;
-        syndicateCard: File;
-        practiceLicense: File;
-      };
-    }
-  ) => {
-    const res = await apiRegister(email, pw, displayName, role, extraData);
+  const register: typeof apiRegister = async (...args) => {
+    const res = await apiRegister(...args);
     await fetchProfiles(res.uid);
     setUserProfile(res);
     return res;

@@ -2,27 +2,47 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper functions
+    // Authentication identity checks. Admin access comes only from a trusted
+    // custom claim or the verified primary account; never from a user-writable role.
+    function hasAdminIdentity() {
+      return request.auth != null && (
+        request.auth.token.get('admin', false) == true ||
+        (request.auth.token.get('email', '') == 'nevera@gmail.com' &&
+         request.auth.token.get('email_verified', false) == true)
+      );
+    }
+
+    function userPath(userId) {
+      return /databases/$(database)/documents/users/$(userId);
+    }
+
+    function getUserData() {
+      return get(userPath(request.auth.uid)).data;
+    }
+
+    function isAccountActive() {
+      return request.auth != null && (
+        (exists(userPath(request.auth.uid)) && getUserData().get('disabled', false) != true) ||
+        (!exists(userPath(request.auth.uid)) && (hasAdminIdentity() ||
+          (existsAfter(userPath(request.auth.uid)) &&
+           getAfter(userPath(request.auth.uid)).data.get('disabled', false) != true)))
+      );
+    }
+
     function isAuthenticated() {
-      return request.auth != null;
+      return isAccountActive();
+    }
+
+    function isIdentityOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
     }
 
     function isOwner(userId) {
       return isAuthenticated() && request.auth.uid == userId;
     }
 
-    function getUserData() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-    }
-
-    // Admin privilege: Firebase Auth Custom Claims (`admin: true`), `users/{uid}.role == 'admin'`,
-    // or the designated primary admin account `nevera@gmail.com`.
     function isAdmin() {
-      return isAuthenticated() && (
-        request.auth.token.admin == true ||
-        request.auth.token.email == 'nevera@gmail.com' ||
-        getUserData().role == 'admin'
-      );
+      return hasAdminIdentity() && isAuthenticated();
     }
 
     function isPharmacist() {
@@ -36,16 +56,36 @@ service cloud.firestore {
 
     // ─── Users Collection ──────────────────────────────────────────
     match /users/{userId} {
-      // Only owner or admin can read customer PII; authenticated users may read pharmacist public display info
-      allow read: if isOwner(userId) || isAdmin() || (isAuthenticated() && resource.data.role == 'pharmacist');
-      // Prevent self-escalation to 'admin' on signup except for designated primary admin
-      allow create: if isOwner(userId) &&
-        (!request.resource.data.keys().hasAny(['role']) ||
-          request.resource.data.role in ['customer', 'pharmacist'] ||
-          request.auth.token.email == 'nevera@gmail.com') &&
-        (!request.resource.data.keys().hasAny(['disabled']) || request.resource.data.disabled == false);
-      // User can update their own personal info (cannot change role or disabled status); admin has full update rights
-      allow update: if (isOwner(userId) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'disabled'])) || isAdmin();
+      // User documents contain private contact details. Public pharmacist display
+      // fields belong in pharmacistProfiles, not in this collection.
+      allow read: if isIdentityOwner(userId) || isAdmin();
+      // A browser can create only its own customer or pending pharmacist profile.
+      allow create: if isIdentityOwner(userId) &&
+        request.resource.data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'role', 'phone', 'photoURL',
+          'createdAt', 'updatedAt', 'disabled'
+        ]) &&
+        request.resource.data.uid == userId &&
+        request.resource.data.email is string &&
+        request.resource.data.email.size() <= 254 &&
+        request.resource.data.displayName is string &&
+        request.resource.data.displayName.size() > 0 &&
+        request.resource.data.displayName.size() <= 120 &&
+        request.resource.data.role in ['customer', 'pharmacist'] &&
+        request.resource.data.phone is string &&
+        request.resource.data.phone.size() <= 32 &&
+        request.resource.data.photoURL is string &&
+        request.resource.data.disabled == false;
+      // Email, uid, role, and disabled are controlled by Auth/Admin operations.
+      allow update: if (isOwner(userId) &&
+                        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                          'displayName', 'phone', 'photoURL', 'updatedAt'
+                        ]) &&
+                        request.resource.data.displayName is string &&
+                        request.resource.data.displayName.size() <= 120 &&
+                        request.resource.data.phone is string &&
+                        request.resource.data.phone.size() <= 32 &&
+                        request.resource.data.photoURL is string) || isAdmin();
       allow delete: if isAdmin();
     }
 
@@ -53,39 +93,113 @@ service cloud.firestore {
     // Strictly private to the owning customer and admins; pharmacists receive skin summary only on assigned consultations.
     match /customerProfiles/{userId} {
       allow read: if isOwner(userId) || isAdmin();
-      allow create, update: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId) &&
+        request.resource.data.keys().hasOnly(['userId', 'skinType', 'skinConcerns', 'allergies', 'createdAt', 'updatedAt']) &&
+        request.resource.data.userId == userId &&
+        request.resource.data.skinType is string &&
+        request.resource.data.skinConcerns is list && request.resource.data.skinConcerns.size() <= 30 &&
+        request.resource.data.allergies is list && request.resource.data.allergies.size() <= 30;
+      allow update: if (isOwner(userId) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['skinType', 'skinConcerns', 'allergies', 'updatedAt']) &&
+        request.resource.data.skinType is string &&
+        request.resource.data.skinConcerns is list && request.resource.data.skinConcerns.size() <= 30 &&
+        request.resource.data.allergies is list && request.resource.data.allergies.size() <= 30) || isAdmin();
       allow delete: if isAdmin();
     }
 
     // ─── Pharmacist Profiles ──────────────────────────────────────
     match /pharmacistProfiles/{userId} {
-      allow read: if resource.data.status == 'approved' || isOwner(userId) || isAdmin();
-      allow create: if isOwner(userId) && request.resource.data.status == 'pending';
-      // Approved pharmacist can update own availability; in client-only prototype matchmaking,
-      // authenticated callers may mark an available pharmacist busy inside a queue transaction.
+      allow read: if (isAuthenticated() && resource.data.status == 'approved') || isOwner(userId) || isAdmin();
+      allow create: if isAdmin() && request.resource.data.userId == userId &&
+        getAfter(userPath(userId)).data.role == 'pharmacist' &&
+        request.resource.data.status == 'approved' && request.resource.data.availability == 'offline';
+      allow create: if isOwner(userId) &&
+        request.resource.data.keys().hasOnly([
+          'userId', 'universityName', 'specialization', 'yearsOfExperience',
+          'status', 'availability', 'bio', 'approvedAt', 'rejectedReason',
+          'createdAt', 'updatedAt'
+        ]) &&
+        request.resource.data.userId == userId &&
+        getAfter(userPath(userId)).data.role == 'pharmacist' &&
+        getAfter(/databases/$(database)/documents/pharmacistVerificationDocuments/$(userId)).data.formatVersion == 2 &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.availability == 'offline' &&
+        request.resource.data.get('approvedAt', '') == '' &&
+        request.resource.data.get('rejectedReason', '') == '' &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time &&
+        request.resource.data.universityName is string && request.resource.data.universityName.size() <= 160 &&
+        request.resource.data.specialization is string && request.resource.data.specialization.size() <= 160 &&
+        request.resource.data.yearsOfExperience is int && request.resource.data.yearsOfExperience >= 0 && request.resource.data.yearsOfExperience <= 80 &&
+        request.resource.data.bio is string && request.resource.data.bio.size() <= 2000;
+      // Only the pharmacist (or admin) can change availability. Customers cannot
+      // take another pharmacist offline through a forged queue request.
       allow update: if (isOwner(userId) && resource.data.status == 'approved' &&
-                        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['availability', 'updatedAt']))
-                    || (isAuthenticated() && resource.data.status == 'approved' &&
-                        resource.data.availability == 'available' &&
-                        request.resource.data.availability == 'busy' &&
-                        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['availability', 'updatedAt']))
+                        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['availability', 'updatedAt']) &&
+                        request.resource.data.availability in ['available', 'busy', 'offline'])
                     || isAdmin();
       allow delete: if isAdmin();
     }
 
-    // Private verification document locations; only the applicant and administrators can read them.
+    // Small manifests are loaded separately from the private file contents.
+    // Legacy manifests remain readable by the applicant and administrators.
     match /pharmacistVerificationDocuments/{userId} {
+      function chunkPath(kind, index) {
+        let id = kind + '-' + string(index);
+        return /databases/$(database)/documents/pharmacistVerificationDocuments/$(userId)/verificationChunks/$(id);
+      }
+
+      function validFile(kind, file) {
+        return file is map &&
+          file.keys().hasOnly(['contentType', 'encoding', 'originalBytes', 'partCount']) &&
+          file.contentType in ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'] &&
+          (file.encoding == 'base64' || (file.contentType == 'application/pdf' && file.encoding == 'gzip-base64')) &&
+          file.originalBytes is int && file.originalBytes > 0 && file.originalBytes <= 10485760 &&
+          file.partCount is int && file.partCount > 0 && file.partCount <= 27 &&
+          existsAfter(chunkPath(kind, 0)) &&
+          (file.partCount == 1 || existsAfter(chunkPath(kind, file.partCount - 1)));
+      }
+
       allow read: if isOwner(userId) || isAdmin();
-      allow create: if isOwner(userId) &&
+      allow create: if isIdentityOwner(userId) &&
         request.resource.data.userId == userId &&
-        request.resource.data.keys().hasAll(['nationalId', 'syndicateCard', 'practiceLicense']) &&
+        getAfter(userPath(userId)).data.role == 'pharmacist' &&
+        getAfter(userPath(userId)).data.get('disabled', false) == false &&
+        getAfter(/databases/$(database)/documents/pharmacistProfiles/$(userId)).data.status == 'pending' &&
+        request.resource.data.keys().hasOnly([
+          'userId', 'address', 'formatVersion', 'nationalId', 'syndicateCard', 'practiceLicense', 'createdAt'
+        ]) &&
+        request.resource.data.formatVersion == 2 &&
+        request.resource.data.createdAt == request.time &&
         request.resource.data.address is string &&
-        request.resource.data.address.size() > 0 &&
-        request.resource.data.nationalId.path == 'pharmacist-verifications/' + userId + '/nationalId' &&
-        request.resource.data.syndicateCard.path == 'pharmacist-verifications/' + userId + '/syndicateCard' &&
-        request.resource.data.practiceLicense.path == 'pharmacist-verifications/' + userId + '/practiceLicense';
+        request.resource.data.address.size() <= 300 && request.resource.data.address.matches('(?s).*\\S.*') &&
+        validFile('nationalId', request.resource.data.nationalId) &&
+        validFile('syndicateCard', request.resource.data.syndicateCard) &&
+        validFile('practiceLicense', request.resource.data.practiceLicense);
       allow update: if isAdmin();
       allow delete: if isAdmin();
+
+      match /verificationChunks/{chunkId} {
+        function staging() {
+          return isIdentityOwner(userId) &&
+            !exists(userPath(userId)) &&
+            !exists(/databases/$(database)/documents/pharmacistVerificationDocuments/$(userId));
+        }
+
+        function validChunk(chunk) {
+          return chunk.keys().hasOnly(['kind', 'index', 'data']) &&
+            chunk.kind in ['nationalId', 'syndicateCard', 'practiceLicense'] &&
+            chunk.index is int && chunk.index >= 0 && chunk.index < 27 &&
+            chunkId == chunk.kind + '-' + string(chunk.index) &&
+            chunk.data is string && chunk.data.size() > 0 && chunk.data.size() <= 524288 &&
+            chunk.data.size() % 4 == 0 && chunk.data.matches('[A-Za-z0-9+/]+={0,2}');
+        }
+
+        allow get: if (isIdentityOwner(userId) &&
+          (!exists(userPath(userId)) || get(userPath(userId)).data.get('disabled', false) != true)) || isAdmin();
+        allow create, update: if staging() && validChunk(request.resource.data);
+        allow delete: if staging() || isAdmin();
+      }
     }
 
     // ─── Products, Brands, Categories (Catalog) ──────────────────
@@ -150,24 +264,40 @@ service cloud.firestore {
       allow read: if isAuthenticated() && (
         resource.data.customerId == request.auth.uid ||
         resource.data.pharmacistId == request.auth.uid ||
-        (isApprovedPharmacist() && resource.data.status == 'waiting') ||
+        (isApprovedPharmacist() && resource.data.status == 'waiting' && resource.data.queueVersion == 2) ||
         isAdmin()
       );
 
       // Customer creates consultation only in 'waiting' status with no pre-assigned pharmacist
       allow create: if isAuthenticated() &&
+        request.resource.data.keys().hasOnly([
+          'id', 'customerId', 'customerName', 'queueVersion', 'pharmacistId', 'pharmacistName',
+          'status', 'startedAt', 'endedAt', 'duration', 'notes', 'recommendations',
+          'rejectedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        request.resource.data.id == consultationId &&
         request.resource.data.customerId == request.auth.uid &&
+        request.resource.data.customerName == 'Client' &&
+        request.resource.data.queueVersion == 2 &&
         request.resource.data.status == 'waiting' &&
-        request.resource.data.pharmacistId == '';
+        request.resource.data.pharmacistId == '' &&
+        request.resource.data.pharmacistName == '' &&
+        request.resource.data.duration == 0 &&
+        request.resource.data.notes == '' &&
+        request.resource.data.recommendations is list &&
+        request.resource.data.recommendations.size() == 0 &&
+        request.resource.data.rejectedBy is list &&
+        request.resource.data.rejectedBy.size() == 0 &&
+        request.resource.data.startedAt is string &&
+        request.resource.data.endedAt == '' &&
+        request.resource.data.createdAt is timestamp &&
+        request.resource.data.updatedAt is timestamp;
 
       // Field-restricted updates per role and call lifecycle
       allow update: if isAdmin() || (
         isAuthenticated() && (
-          // Customer queue allocation (waiting -> ringing), cancellation, or ending active call
+          // Customers may cancel their own request or end their own active call.
           (resource.data.customerId == request.auth.uid && (
-            (resource.data.status == 'waiting' &&
-             request.resource.data.status == 'ringing' &&
-             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pharmacistId', 'pharmacistName', 'status', 'updatedAt'])) ||
             (resource.data.status == 'ringing' &&
              request.time > resource.data.updatedAt + duration.value(45, 's') &&
              request.resource.data.status == 'waiting' &&
@@ -183,29 +313,53 @@ service cloud.firestore {
              request.resource.data.status == 'ended' &&
              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'endedAt', 'duration', 'updatedAt']))
           )) ||
-          // Approved pharmacist claiming a waiting consultation
+          // An approved pharmacist claims from the waiting queue. All writes
+          // occur in one transaction; a customer cannot choose or lock a pharmacist.
           (isApprovedPharmacist() &&
            resource.data.status == 'waiting' &&
            request.resource.data.status == 'ringing' &&
            request.resource.data.pharmacistId == request.auth.uid &&
+           getAfter(/databases/$(database)/documents/pharmacistProfiles/$(request.auth.uid)).data.availability == 'busy' &&
            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pharmacistId', 'pharmacistName', 'status', 'updatedAt'])) ||
-          // Assigned approved pharmacist accepting, rejecting, noting, or ending the call
+          // Assigned pharmacist can accept or reject a ring, end a call, or save a report.
           (isApprovedPharmacist() &&
            resource.data.pharmacistId == request.auth.uid &&
-           request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-             'status', 'startedAt', 'endedAt', 'duration', 'notes',
-             'recommendations', 'pharmacistId', 'pharmacistName', 'rejectedBy', 'updatedAt'
-           ]))
-          ||
+           resource.data.status == 'ringing' &&
+           request.resource.data.status == 'inCall' &&
+           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'startedAt', 'pharmacistId', 'pharmacistName', 'updatedAt'])) ||
+          (isApprovedPharmacist() &&
+           resource.data.pharmacistId == request.auth.uid &&
+           resource.data.status == 'ringing' &&
+           request.resource.data.status == 'waiting' &&
+           request.resource.data.pharmacistId == '' &&
+           request.resource.data.pharmacistName == '' &&
+           request.resource.data.rejectedBy is list &&
+           request.resource.data.rejectedBy.hasAny([request.auth.uid]) &&
+           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'pharmacistId', 'pharmacistName', 'rejectedBy', 'updatedAt'])) ||
+          (isApprovedPharmacist() &&
+           resource.data.pharmacistId == request.auth.uid &&
+           resource.data.status in ['inCall', 'accepted'] &&
+           request.resource.data.status == 'ended' &&
+           request.resource.data.notes is string && request.resource.data.notes.size() <= 5000 &&
+           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'endedAt', 'duration', 'notes', 'updatedAt'])) ||
+          (isApprovedPharmacist() &&
+           resource.data.pharmacistId == request.auth.uid &&
+           resource.data.status in ['inCall', 'ended'] &&
+           request.resource.data.notes is string &&
+           request.resource.data.notes.size() <= 5000 &&
+           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['notes', 'updatedAt'])) ||
           // Assigned pharmacist can add or update the after-call clinical report.
           (isApprovedPharmacist() &&
            resource.data.pharmacistId == request.auth.uid &&
            resource.data.status in ['inCall', 'ended'] &&
            request.resource.data.pharmacistReport is map &&
+           request.resource.data.pharmacistReport.keys().hasOnly(['problem', 'treatment', 'updatedAt']) &&
            request.resource.data.pharmacistReport.problem is string &&
            request.resource.data.pharmacistReport.problem.size() > 0 &&
+           request.resource.data.pharmacistReport.problem.size() <= 5000 &&
            request.resource.data.pharmacistReport.treatment is string &&
            request.resource.data.pharmacistReport.treatment.size() > 0 &&
+           request.resource.data.pharmacistReport.treatment.size() <= 5000 &&
            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pharmacistReport', 'updatedAt'])) ||
           (isApprovedPharmacist() &&
            resource.data.pharmacistId == request.auth.uid &&
@@ -227,28 +381,90 @@ service cloud.firestore {
         get(/databases/$(database)/documents/consultations/$(consultationId)).data.pharmacistId == request.auth.uid
       ));
       allow create: if isAuthenticated() &&
+        request.resource.data.keys().hasOnly([
+          'consultationId', 'customerId', 'customerIntake', 'customerSkinSummary', 'createdAt'
+        ]) &&
         request.resource.data.consultationId == consultationId &&
         request.resource.data.customerId == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/consultations/$(consultationId)).data.customerId == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/consultations/$(consultationId)).data.status == 'waiting' &&
         request.resource.data.customerIntake is map &&
+        request.resource.data.customerIntake.keys().hasOnly(['name', 'age', 'problem']) &&
         request.resource.data.customerIntake.name is string &&
         request.resource.data.customerIntake.name.size() > 0 &&
+        request.resource.data.customerIntake.name.size() <= 120 &&
         request.resource.data.customerIntake.age is int &&
         request.resource.data.customerIntake.age >= 1 &&
         request.resource.data.customerIntake.age <= 120 &&
         request.resource.data.customerIntake.problem is string &&
-        request.resource.data.customerIntake.problem.size() > 0;
+        request.resource.data.customerIntake.problem.size() > 0 &&
+        request.resource.data.customerIntake.problem.size() <= 2000 &&
+        (!request.resource.data.keys().hasAny(['customerSkinSummary']) ||
+          (request.resource.data.customerSkinSummary is map &&
+           request.resource.data.customerSkinSummary.keys().hasOnly(['skinType', 'skinConcerns', 'allergies']) &&
+           request.resource.data.customerSkinSummary.skinType is string &&
+           request.resource.data.customerSkinSummary.skinType.size() <= 80 &&
+           request.resource.data.customerSkinSummary.skinConcerns is list &&
+           request.resource.data.customerSkinSummary.skinConcerns.size() <= 20 &&
+           request.resource.data.customerSkinSummary.allergies is list &&
+           request.resource.data.customerSkinSummary.allergies.size() <= 20));
       allow update: if isAdmin();
       allow delete: if isAdmin();
     }
 
     // ─── WebRTC Call Signaling Collection ─────────────────────────
     match /callSignaling/{signalingId} {
-      allow read, write: if isAdmin() || (
+      function isCaller() {
+        return isAuthenticated() &&
+          get(/databases/$(database)/documents/consultations/$(signalingId)).data.customerId == request.auth.uid &&
+          get(/databases/$(database)/documents/consultations/$(signalingId)).data.status == 'inCall';
+      }
+
+      function isAssignedPharmacist() {
+        return isAuthenticated() &&
+          get(/databases/$(database)/documents/consultations/$(signalingId)).data.pharmacistId == request.auth.uid &&
+          get(/databases/$(database)/documents/consultations/$(signalingId)).data.status == 'inCall';
+      }
+
+      allow read: if isAdmin() || isCaller() || isAssignedPharmacist();
+      allow create: if isAdmin() || (isCaller() &&
+        get(/databases/$(database)/documents/consultations/$(signalingId)).data.status == 'inCall' &&
+        request.resource.data.keys().hasOnly([
+          'consultationId', 'status', 'offer', 'answer', 'callerCandidates',
+          'calleeCandidates', 'createdAt', 'updatedAt'
+        ]) &&
+        request.resource.data.consultationId == signalingId &&
+        request.resource.data.status == 'calling' &&
+        request.resource.data.offer == null &&
+        request.resource.data.answer == null &&
+        request.resource.data.callerCandidates is list &&
+        request.resource.data.calleeCandidates is list);
+      allow update: if isAdmin() || (
         isAuthenticated() && (
-          get(/databases/$(database)/documents/consultations/$(signalingId)).data.customerId == request.auth.uid ||
-          get(/databases/$(database)/documents/consultations/$(signalingId)).data.pharmacistId == request.auth.uid
+          (isCaller() &&
+           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['offer', 'callerCandidates', 'updatedAt']) &&
+           request.resource.data.callerCandidates is list &&
+           request.resource.data.callerCandidates.size() <= 256 &&
+           ((request.resource.data.diff(resource.data).affectedKeys().hasAny(['offer']) &&
+             request.resource.data.offer is map &&
+             request.resource.data.offer.sdp is string &&
+             request.resource.data.offer.sdp.size() <= 100000) ||
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['offer']))) ||
+          (isAssignedPharmacist() &&
+           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answer', 'calleeCandidates', 'status', 'updatedAt']) &&
+           request.resource.data.calleeCandidates is list &&
+           request.resource.data.calleeCandidates.size() <= 256 &&
+           ((request.resource.data.diff(resource.data).affectedKeys().hasAny(['answer']) &&
+             request.resource.data.answer is map &&
+             request.resource.data.answer.sdp is string &&
+             request.resource.data.answer.sdp.size() <= 100000 &&
+             request.resource.data.status == 'connected') ||
+            (request.resource.data.diff(resource.data).affectedKeys().hasAny(['status']) &&
+             request.resource.data.status == 'calling') ||
+            (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['answer', 'status']))))
         )
       );
+      allow delete: if isAdmin();
     }
 
     // ─── Skincare Routines Collection ─────────────────────────────
@@ -264,13 +480,17 @@ service cloud.firestore {
 
     // ─── Contact Messages Collection ──────────────────────────────
     match /contactMessages/{messageId} {
-      allow create: if true;
+      // The current contact form sends to WhatsApp. Do not leave a public,
+      // unthrottled Firestore write endpoint enabled.
       allow read, update, delete: if isAdmin();
     }
 
     // ─── Notifications Collection ─────────────────────────────────
     match /notifications/{notifId} {
-      allow read, update: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow read: if (isAuthenticated() && resource.data.userId == request.auth.uid) || isAdmin();
+      allow update: if isAuthenticated() && resource.data.userId == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']) &&
+        request.resource.data.read is bool;
       allow create, delete: if isAdmin();
     }
 
@@ -287,13 +507,25 @@ service cloud.firestore {
         resource.data.pharmacistId == request.auth.uid
       ));
       allow create: if isApprovedPharmacist() &&
+        request.resource.data.keys().hasOnly([
+          'id', 'consultationId', 'customerId', 'customerName', 'pharmacistId',
+          'pharmacistName', 'doctorId', 'doctorName', 'reason', 'appointmentAt',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        request.resource.data.id == appointmentId &&
         request.resource.data.pharmacistId == request.auth.uid &&
         request.resource.data.status == 'requested' &&
         request.resource.data.consultationId is string &&
+        request.resource.data.customerId is string &&
+        request.resource.data.customerName is string && request.resource.data.customerName.size() <= 120 &&
+        request.resource.data.pharmacistName is string && request.resource.data.pharmacistName.size() <= 120 &&
+        request.resource.data.reason is string && request.resource.data.reason.size() > 0 && request.resource.data.reason.size() <= 2000 &&
+        request.resource.data.appointmentAt is string && request.resource.data.appointmentAt.size() <= 80 &&
+        request.resource.data.createdAt is string &&
         request.resource.data.doctorId is string &&
+        request.resource.data.doctorName == get(/databases/$(database)/documents/doctors/$(request.resource.data.doctorId)).data.name &&
         !get(/databases/$(database)/documents/consultations/$(request.resource.data.consultationId)).data.keys().hasAny(['doctorAppointmentId']) &&
-        request.resource.data.reason is string &&
-        request.resource.data.reason.size() > 0 &&
+        get(/databases/$(database)/documents/consultations/$(request.resource.data.consultationId)).data.status == 'ended' &&
         getAfter(/databases/$(database)/documents/consultations/$(request.resource.data.consultationId)).data.pharmacistId == request.auth.uid &&
         getAfter(/databases/$(database)/documents/consultations/$(request.resource.data.consultationId)).data.customerId == request.resource.data.customerId &&
         getAfter(/databases/$(database)/documents/consultations/$(request.resource.data.consultationId)).data.doctorAppointmentId == appointmentId &&

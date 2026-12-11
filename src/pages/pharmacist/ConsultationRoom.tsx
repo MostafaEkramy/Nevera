@@ -25,12 +25,13 @@ import {
 } from '@/services/consultations';
 import { getProducts } from '@/services/products';
 import type { Consultation, CustomerProfile, Doctor, Product } from '@/types';
-import AudioCallInterface from '@/components/consultation/AudioCallInterface';
 import CustomerInfo from '@/components/pharmacist/CustomerInfo';
 import ConsultationNotes from '@/components/pharmacist/ConsultationNotes';
 import PharmacistAvatar from '@/components/avatar/PharmacistAvatar';
 import Button from '@/components/ui/Button';
 import toast from 'react-hot-toast';
+
+const AudioCallInterface = React.lazy(() => import('@/components/consultation/AudioCallInterface'));
 
 export const ConsultationRoom: React.FC = () => {
   const { t } = useTranslation();
