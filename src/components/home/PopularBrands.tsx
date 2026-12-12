@@ -13,27 +13,33 @@ export const PopularBrands: React.FC = () => {
     getBrands().then(setBrands);
   }, []);
 
-  return (
-    <section className="py-16 border-y border-[var(--border-subtle)] bg-[var(--bg-muted)]/30">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-        <p className="text-xs font-bold uppercase tracking-widest text-burgundy-muted dark:text-burgundy-rose mb-8">
-          {t('home.brands.title')}
-        </p>
+  if (brands.length === 0) return null;
 
-        <div className="flex flex-wrap items-center justify-center gap-6 sm:gap-12">
+  return (
+    <section className="py-12 sm:py-14 border-y border-[var(--border-subtle)] bg-gradient-to-r from-[var(--bg-muted)]/40 via-[var(--bg-surface)] to-[var(--bg-muted)]/40">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+        <div className="inline-flex items-center gap-3 mb-7">
+          <span className="h-px w-8 bg-burgundy-rose/60" />
+          <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-burgundy-muted dark:text-burgundy-rose">
+            {t('home.brands.title')}
+          </p>
+          <span className="h-px w-8 bg-burgundy-rose/60" />
+        </div>
+
+        <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-6">
           {brands.map((brand) => (
             <div
               key={brand.id}
-              className="px-6 py-3 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-sm hover:border-burgundy-primary/40 hover:scale-105 transition-all duration-300 flex items-center gap-3"
+              className="group px-5 py-3 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-sm hover:shadow-md hover:border-burgundy-primary/40 hover:-translate-y-0.5 transition-all duration-300 flex items-center gap-3"
             >
-              <div className="w-8 h-8 rounded-full overflow-hidden bg-stone-100 dark:bg-stone-800 shrink-0">
+              <div className="w-9 h-9 rounded-full overflow-hidden bg-[var(--bg-muted)] ring-2 ring-burgundy-primary/15 group-hover:ring-burgundy-primary/40 transition-all shrink-0">
                 <img
                   src={brand.logo}
                   alt={brand.name}
                   className="w-full h-full object-cover"
                 />
               </div>
-              <span className="font-serif text-sm font-semibold text-[var(--text-primary)]">
+              <span className="font-serif text-sm font-semibold text-[var(--text-primary)] tracking-wide">
                 {isRTL && brand.nameAr ? brand.nameAr : brand.name}
               </span>
             </div>

@@ -21,21 +21,29 @@ export const FeaturedProducts: React.FC = () => {
   }, []);
 
   return (
-    <section className="py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-12 text-start">
-        <div>
-          <div className="flex items-center gap-2 text-burgundy-primary dark:text-cream text-xs font-bold uppercase tracking-widest mb-2">
+    <section className="py-20 sm:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 mb-12 text-start">
+        <div className="space-y-2.5">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-burgundy-primary/10 dark:bg-burgundy-rose/15 text-burgundy-primary dark:text-burgundy-rose text-[11px] font-bold uppercase tracking-[0.18em]">
             <Sparkles className="w-3.5 h-3.5" />
             <span>Curated Haute Line</span>
           </div>
-          <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[var(--text-primary)]">
-            {t('home.hero.title')}
+          <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold text-[var(--text-primary)] tracking-tight">
+            {t('home.features.premiumProducts.title')}
           </h2>
+          <p className="text-sm text-[var(--text-muted)] max-w-xl">
+            {t('home.features.premiumProducts.desc')}
+          </p>
         </div>
 
-        <Link to="/store">
-          <Button variant="ghost" icon={ArrowRight} iconPosition="end">
-            {t('store.viewProduct')} {t('common.viewAll')}
+        <Link to="/store" className="shrink-0">
+          <Button
+            variant="outline"
+            icon={ArrowRight}
+            iconPosition="end"
+            className="rounded-full px-6 border-burgundy-primary/30 hover:border-burgundy-primary"
+          >
+            {t('common.viewAll')}
           </Button>
         </Link>
       </div>
