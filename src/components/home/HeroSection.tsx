@@ -17,7 +17,7 @@ export const HeroSection: React.FC = () => {
 
       <div className="relative max-w-7xl mx-auto w-full z-10 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-6 items-center">
         {/* Editorial Copy Column */}
-        <div className="lg:col-span-7 flex flex-col items-center lg:items-start text-center lg:text-start">
+        <div className="order-2 lg:order-1 lg:col-span-7 flex flex-col items-center lg:items-start text-center lg:text-start">
           <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[var(--bg-surface)]/90 dark:bg-burgundy-deep/70 border border-burgundy-primary/25 dark:border-burgundy-rose/30 shadow-sm backdrop-blur-md mb-6">
             <Sparkles className="w-3.5 h-3.5 text-burgundy-primary dark:text-burgundy-rose shrink-0" />
             <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-burgundy-primary dark:text-blush">
@@ -80,8 +80,8 @@ export const HeroSection: React.FC = () => {
         </div>
 
         {/* Visual Showcase Column */}
-        <div className="lg:col-span-5 flex justify-center lg:justify-start">
-          <div className="relative w-full max-w-[26rem]">
+        <div className="order-1 lg:order-2 lg:col-span-5 flex justify-center">
+          <div className="relative w-full max-w-[17rem] sm:max-w-[22rem] lg:max-w-[26rem]">
             {/* Soft Burgundy Aura */}
             <div className="absolute -inset-4 rounded-[2.75rem] bg-gradient-to-tr from-burgundy-deep/25 via-burgundy-primary/15 to-blush/35 dark:from-burgundy-primary/30 dark:via-burgundy-wine/20 dark:to-burgundy-rose/15 blur-2xl pointer-events-none" />
 
