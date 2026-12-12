@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Award, ShieldCheck, Sparkles, Truck, Globe2, HeartHandshake, ArrowUpRight } from 'lucide-react';
+import { Stethoscope, ShieldCheck, Sparkles, Truck, Globe2, HeartHandshake, ArrowUpRight } from 'lucide-react';
 
 export const WhyChooseUs: React.FC = () => {
   const { t } = useTranslation();
@@ -35,7 +35,7 @@ export const WhyChooseUs: React.FC = () => {
 
           <div className="relative flex items-start justify-between">
             <div className="w-14 h-14 rounded-2xl bg-white/15 backdrop-blur-md border border-white/20 flex items-center justify-center">
-              <Award className="w-7 h-7" />
+              <Stethoscope className="w-7 h-7" />
             </div>
             <span className="w-11 h-11 rounded-full bg-white/10 border border-white/20 flex items-center justify-center transition-transform duration-300 group-hover:rotate-45">
               <ArrowUpRight className="w-5 h-5 rtl-flip" />
