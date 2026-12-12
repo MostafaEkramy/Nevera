@@ -1,7 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowRight, ChevronLeft, ChevronRight, ShoppingBag, Sparkles } from 'lucide-react';
+import { ArrowRight, ShoppingBag, Sparkles } from 'lucide-react';
 import type { Product } from '@/types';
 import { getProducts } from '@/services/products';
 import ProductCard from '@/components/store/ProductCard';
@@ -15,8 +15,6 @@ export const FeaturedProducts: React.FC = () => {
   const { itemCount } = useCart();
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
-  const trackRef = useRef<HTMLDivElement>(null);
-  const pausedRef = useRef(false);
 
   useEffect(() => {
     getProducts({ sortBy: 'featured' })
@@ -28,50 +26,7 @@ export const FeaturedProducts: React.FC = () => {
 
   const shouldLoop = products.length > 1;
   const displayProducts = shouldLoop ? [...products, ...products] : products;
-
-  useEffect(() => {
-    if (loading || !shouldLoop) return;
-    const el = trackRef.current;
-    if (!el) return;
-
-    const prefersReducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReducedMotion) return;
-
-    let frameId = 0;
-    let lastTime = performance.now();
-    const pxPerSecond = 34;
-
-    const tick = (now: number) => {
-      const dt = Math.min(0.05, (now - lastTime) / 1000);
-      lastTime = now;
-
-      if (!pausedRef.current && el.scrollWidth > el.clientWidth + 4) {
-        const halfWidth = el.scrollWidth / 2;
-        el.scrollLeft += pxPerSecond * dt;
-        if (el.scrollLeft >= halfWidth) {
-          el.scrollLeft -= halfWidth;
-        }
-      }
-
-      frameId = window.requestAnimationFrame(tick);
-    };
-
-    frameId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(frameId);
-  }, [loading, shouldLoop, products.length]);
-
-  const scrollTrack = (direction: 'prev' | 'next') => {
-    const el = trackRef.current;
-    if (!el) return;
-    const step = Math.max(280, Math.round(el.clientWidth * 0.75));
-    const sign = direction === 'next' ? 1 : -1;
-    el.scrollBy({
-      left: sign * step,
-      behavior: 'smooth',
-    });
-  };
+  const durationSeconds = Math.max(18, products.length * 5);
 
   return (
     <section className="py-20 sm:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full">
@@ -90,27 +45,6 @@ export const FeaturedProducts: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-3 shrink-0 flex-wrap">
-          {products.length > 1 && (
-            <div className="hidden sm:flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => scrollTrack(isRTL ? 'next' : 'prev')}
-                aria-label="Scroll previous"
-                className="w-10 h-10 rounded-full border border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-burgundy-primary hover:text-burgundy-primary transition-colors flex items-center justify-center shadow-sm"
-              >
-                <ChevronLeft className="w-4 h-4 rtl-flip" />
-              </button>
-              <button
-                type="button"
-                onClick={() => scrollTrack(isRTL ? 'prev' : 'next')}
-                aria-label="Scroll next"
-                className="w-10 h-10 rounded-full border border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-burgundy-primary hover:text-burgundy-primary transition-colors flex items-center justify-center shadow-sm"
-              >
-                <ChevronRight className="w-4 h-4 rtl-flip" />
-              </button>
-            </div>
-          )}
-
           {itemCount > 0 && (
             <Link to="/cart">
               <Button
@@ -156,30 +90,26 @@ export const FeaturedProducts: React.FC = () => {
         </div>
       ) : (
         <div
-          className="relative rounded-3xl border border-[var(--border-subtle)] bg-gradient-to-b from-[var(--bg-muted)]/35 via-[var(--bg-surface)]/60 to-burgundy-primary/[0.04] dark:to-burgundy-deep/30 p-4 sm:p-6 shadow-sm"
-          onMouseEnter={() => {
-            pausedRef.current = true;
-          }}
-          onMouseLeave={() => {
-            pausedRef.current = false;
-          }}
-          onTouchStart={() => {
-            pausedRef.current = true;
-          }}
-          onTouchEnd={() => {
-            pausedRef.current = false;
-          }}
+          dir="ltr"
+          className="group relative overflow-hidden rounded-3xl border border-[var(--border-subtle)] bg-gradient-to-b from-[var(--bg-muted)]/35 via-[var(--bg-surface)]/60 to-burgundy-primary/[0.04] dark:to-burgundy-deep/30 p-4 sm:p-6 shadow-sm"
         >
           <div
-            ref={trackRef}
-            dir="ltr"
-            className="flex gap-5 sm:gap-6 overflow-x-auto pb-3 [scrollbar-width:thin] [scrollbar-color:var(--color-burgundy-rose)_transparent]"
+            style={
+              shouldLoop
+                ? { animation: `marquee ${durationSeconds}s linear infinite` }
+                : undefined
+            }
+            className={`flex w-max ${
+              shouldLoop
+                ? 'group-hover:[animation-play-state:paused] motion-reduce:![animation:none]'
+                : ''
+            }`}
           >
             {displayProducts.map((product, index) => (
               <div
                 key={`${product.id}-${index}`}
                 dir={isRTL ? 'rtl' : 'ltr'}
-                className="shrink-0"
+                className="shrink-0 pr-5 sm:pr-6"
               >
                 <ProductCard
                   product={product}
