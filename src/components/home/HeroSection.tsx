@@ -15,9 +15,9 @@ export const HeroSection: React.FC = () => {
       <div className="absolute -top-24 start-1/4 w-72 sm:w-[28rem] h-72 sm:h-[28rem] rounded-full bg-burgundy-primary/15 dark:bg-burgundy-primary/25 blur-3xl pointer-events-none animate-float" />
       <div className="absolute bottom-0 end-1/6 w-72 sm:w-[32rem] h-72 sm:h-[32rem] rounded-full bg-burgundy-wine/10 dark:bg-burgundy-wine/20 blur-3xl pointer-events-none" />
 
-      <div className="relative max-w-7xl mx-auto w-full z-10 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-6 items-center">
+      <div className="relative max-w-6xl mx-auto w-full z-10 grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-12 items-center">
         {/* Editorial Copy Column */}
-        <div className="order-2 lg:order-1 lg:col-span-7 flex flex-col items-center lg:items-start text-center lg:text-start">
+        <div className="order-2 lg:order-1 flex flex-col items-center lg:items-start text-center lg:text-start">
           <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[var(--bg-surface)]/90 dark:bg-burgundy-deep/70 border border-burgundy-primary/25 dark:border-burgundy-rose/30 shadow-sm backdrop-blur-md mb-6">
             <Sparkles className="w-3.5 h-3.5 text-burgundy-primary dark:text-burgundy-rose shrink-0" />
             <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-burgundy-primary dark:text-blush">
@@ -80,8 +80,8 @@ export const HeroSection: React.FC = () => {
         </div>
 
         {/* Visual Showcase Column */}
-        <div className="order-1 lg:order-2 lg:col-span-5 flex justify-center">
-          <div className="relative w-full max-w-[17rem] sm:max-w-[22rem] lg:max-w-[26rem]">
+        <div className="order-1 lg:order-2 flex justify-center">
+          <div className="relative w-full max-w-[17rem] sm:max-w-[22rem] lg:max-w-[25rem]">
             {/* Soft Burgundy Aura */}
             <div className="absolute -inset-4 rounded-[2.75rem] bg-gradient-to-tr from-burgundy-deep/25 via-burgundy-primary/15 to-blush/35 dark:from-burgundy-primary/30 dark:via-burgundy-wine/20 dark:to-burgundy-rose/15 blur-2xl pointer-events-none" />
 
