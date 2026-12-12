@@ -9,9 +9,58 @@ export const PharmacistPresenceTracker: React.FC = () => {
   const { user, userProfile, pharmacistProfile } = useAuth();
 
   useEffect(() => {
-    if (!user || userProfile?.disabled || userProfile?.role !== 'pharmacist' || pharmacistProfile?.status !== 'approved' || !realtimeDb) return;
-    const database = realtimeDb;
+    if (!user || userProfile?.disabled || userProfile?.role !== 'pharmacist' || pharmacistProfile?.status !== 'approved') return;
 
+    const markAvailableIfIdle = async () => {
+      const profileRef = doc(db, 'pharmacistProfiles', user.uid);
+      const profileSnap = await getDoc(profileRef);
+      const activeCalls = await getDocs(query(
+        collection(db, 'consultations'),
+        where('pharmacistId', '==', user.uid),
+        where('status', 'in', ['ringing', 'accepted', 'inCall'])
+      ));
+      const hasAssignedCall = !activeCalls.empty;
+      if (profileSnap.exists() && profileSnap.data().status === 'approved' && !hasAssignedCall && profileSnap.data().availability !== 'available') {
+        await updateDoc(profileRef, { availability: 'available', updatedAt: serverTimestamp() });
+      }
+    };
+
+    if (!realtimeDb) {
+      let active = true;
+      const syncOnline = async () => {
+        if (!active) return;
+        try {
+          await markAvailableIfIdle();
+        } catch (error) {
+          console.error('Unable to register pharmacist presence:', error);
+        }
+      };
+      const markOffline = () => {
+        void updateDoc(doc(db, 'pharmacistProfiles', user.uid), {
+          availability: 'offline',
+          updatedAt: serverTimestamp(),
+        }).catch(() => {});
+      };
+
+      void syncOnline();
+      const heartbeat = window.setInterval(() => {
+        if (document.visibilityState === 'visible') {
+          void updateDoc(doc(db, 'pharmacistProfiles', user.uid), {
+            updatedAt: serverTimestamp(),
+          }).catch(() => {});
+        }
+      }, 60_000);
+      window.addEventListener('pagehide', markOffline);
+
+      return () => {
+        active = false;
+        window.clearInterval(heartbeat);
+        window.removeEventListener('pagehide', markOffline);
+        markOffline();
+      };
+    }
+
+    const database = realtimeDb;
     let connectionRef: DatabaseReference | null = null;
     const connectedRef = ref(database, '.info/connected');
     const unsubscribe = onValue(connectedRef, async (snapshot) => {
@@ -26,17 +75,7 @@ export const PharmacistPresenceTracker: React.FC = () => {
       try {
         await onDisconnect(nextRef).remove();
         await set(nextRef, true);
-        const profileRef = doc(db, 'pharmacistProfiles', user.uid);
-        const profileSnap = await getDoc(profileRef);
-        const activeCalls = await getDocs(query(
-          collection(db, 'consultations'),
-          where('pharmacistId', '==', user.uid),
-          where('status', 'in', ['ringing', 'accepted', 'inCall'])
-        ));
-        const hasAssignedCall = !activeCalls.empty;
-        if (profileSnap.exists() && profileSnap.data().status === 'approved' && !hasAssignedCall && profileSnap.data().availability !== 'available') {
-          await updateDoc(profileRef, { availability: 'available', updatedAt: serverTimestamp() });
-        }
+        await markAvailableIfIdle();
       } catch (error) {
         console.error('Unable to register pharmacist presence:', error);
       }

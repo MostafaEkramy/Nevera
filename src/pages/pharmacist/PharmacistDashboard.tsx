@@ -25,7 +25,6 @@ import type { PharmacistAvailability, Consultation } from '@/types';
 import StatsCard from '@/components/admin/StatsCard';
 import Button from '@/components/ui/Button';
 import toast from 'react-hot-toast';
-import { realtimeDb } from '@/services/firebase';
 
 export const PharmacistDashboard: React.FC = () => {
   const { t } = useTranslation();
@@ -116,9 +115,7 @@ export const PharmacistDashboard: React.FC = () => {
               <p className="text-xs text-amber-700 dark:text-amber-300/80 mt-0.5">
                 {isOnline
                   ? 'ستعود الطلبات الجديدة بعد انتهاء الجلسة الحالية.'
-                  : realtimeDb
-                    ? 'افتح المنصة لتظهر كمتصل وتستقبل الطلبات الجديدة تلقائياً.'
-                    : 'Presence is not configured. Add VITE_FIREBASE_DATABASE_URL and deploy the Realtime Database rules.'}
+                  : 'افتح المنصة لتظهر كمتصل وتستقبل الطلبات الجديدة تلقائياً.'}
               </p>
             </div>
           </div>

@@ -91,9 +91,15 @@ export async function tryClaimWaitingConsultation(
   pharmacistName: string
 ): Promise<string | null> {
   try {
-    if (!realtimeDb) return null;
-    const presence = await getRealtimeValue(databaseRef(realtimeDb, `pharmacistPresence/${pharmacistId}`));
-    if (!presence.exists()) return null;
+    if (realtimeDb) {
+      const presence = await getRealtimeValue(databaseRef(realtimeDb, `pharmacistPresence/${pharmacistId}`));
+      if (!presence.exists()) return null;
+    } else {
+      const profileSnap = await getDoc(doc(db, 'pharmacistProfiles', pharmacistId));
+      if (!profileSnap.exists()) return null;
+      const profileData = profileSnap.data() as PharmacistProfile;
+      if (profileData.status !== 'approved' || profileData.availability === 'offline') return null;
+    }
 
     // Read only active assignments, not the pharmacist's entire call history.
     const myConsultsSnap = await getDocs(
@@ -480,8 +486,18 @@ export function subscribeToPharmacistPresence(
   onUpdate: (isOnline: boolean) => void
 ): Unsubscribe {
   if (!realtimeDb) {
-    onUpdate(false);
-    return () => {};
+    return onSnapshot(
+      doc(db, 'pharmacistProfiles', pharmacistId),
+      (snap) => {
+        if (!snap.exists()) {
+          onUpdate(false);
+          return;
+        }
+        const data = snap.data() as PharmacistProfile;
+        onUpdate(data.status === 'approved' && data.availability !== 'offline');
+      },
+      () => onUpdate(false)
+    );
   }
   return onValue(
     databaseRef(realtimeDb, `pharmacistPresence/${pharmacistId}`),
