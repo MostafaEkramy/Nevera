@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Calendar, Clock, User, FileText } from 'lucide-react';
@@ -33,7 +34,7 @@ export const ConsultationHistory: React.FC<ConsultationHistoryProps> = ({
     <div className="flex flex-col gap-4 text-start">
       {consultations.map((c) => {
         const partnerName =
-          role === 'customer' ? c.pharmacistName || 'Licensed Pharmacist' : c.customerName || 'Client';
+          role === 'customer' ? c.pharmacistName || 'Licensed Pharmacist' : c.customerIntake?.name || c.customerName || 'Client';
 
         return (
           <div
@@ -66,6 +67,10 @@ export const ConsultationHistory: React.FC<ConsultationHistoryProps> = ({
 
               <StatusBadge status={c.status} />
             </div>
+
+            {role === 'pharmacist' && c.status === 'ended' && (
+              <Link to="/pharmacist/consultation" state={{ consultationId: c.id }} className="w-fit text-sm font-semibold text-burgundy-primary underline underline-offset-4">{t('clinical.open')}</Link>
+            )}
 
             {c.notes && (
               <div className="p-3 rounded-xl bg-stone-50 dark:bg-stone-900 border border-stone-200 dark:border-stone-800 text-xs text-[var(--text-secondary)] flex items-start gap-2.5">

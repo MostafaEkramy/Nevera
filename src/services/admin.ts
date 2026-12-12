@@ -287,7 +287,14 @@ export async function updateDoctorAppointmentStatus(
   id: string,
   status: DoctorAppointment['status']
 ): Promise<void> {
-  await updateDoc(doc(db, 'doctorAppointments', id), { status, updatedAt: serverTimestamp() });
+  const ref = doc(db, 'doctorAppointments', id);
+  await runTransaction(db, async tx => {
+    const record = await tx.get(ref);
+    if (!record.exists()) throw new Error('Appointment is unavailable.');
+    if (record.data().status === status) return;
+    if (record.data().status !== 'requested' || status === 'requested') throw new Error('Appointment has already been reviewed.');
+    tx.update(ref, { status, updatedAt: serverTimestamp() });
+  });
 }
 
 export async function approvePharmacist(userId: string): Promise<void> {

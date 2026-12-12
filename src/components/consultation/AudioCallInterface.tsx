@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Mic, MicOff, PhoneOff, Clock, Shield, AlertTriangle } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { useWebRTC } from '@/hooks/useWebRTC';
 import { useAudioAnalyzer } from '@/hooks/useAudioAnalyzer';
 import { endConsultation, setPharmacistAvailability, subscribeToConsultation } from '@/services/consultations';
@@ -82,8 +83,10 @@ export const AudioCallInterface: React.FC<AudioCallInterfaceProps> = ({
     endCall();
     try {
       await endConsultation(consultation.id, callDuration);
-    } catch (e) {
-      console.warn('Error ending consultation:', e);
+    } catch {
+      endedHandledRef.current = false;
+      toast.error(t('clinical.endRetry'));
+      return;
     }
     onCallEndedRef.current();
   };

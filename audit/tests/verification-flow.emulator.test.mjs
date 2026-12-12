@@ -2,8 +2,7 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { createServer } from 'vite';
+import { appModules } from './appModules.mjs';
 import { initializeApp, deleteApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth } from 'firebase/auth';
 import { connectFirestoreEmulator, doc, getDocFromServer, getFirestore, terminate } from 'firebase/firestore';
@@ -14,35 +13,6 @@ function localEndpoint(name) {
   return new URL('http://' + value);
 }
 
-// Route only the app's Firebase bootstrap to an emulator-connected SDK instance.
-// Everything above that boundary uses the same modules as the registration and admin screens.
-async function appModules(t, app) {
-  const virtualId = '\0verification-emulator';
-  const server = await createServer({
-    configFile: false, envDir: false, appType: 'custom',
-    resolve: { alias: { '@': fileURLToPath(new URL('../../src', import.meta.url)) } },
-    server: { middlewareMode: true, watch: null, hmr: false, ws: false },
-    optimizeDeps: { noDiscovery: true, include: [] },
-    plugins: [{
-      name: 'verification-emulator', enforce: 'pre',
-      resolveId(id, importer) {
-        if (id === './firebase' && importer?.replaceAll('\\', '/').includes('/src/services/')) return virtualId;
-      },
-      load(id) {
-        if (id === virtualId) return `
-          import { getApp } from 'firebase/app';
-          import { getAuth } from 'firebase/auth';
-          import { getFirestore } from 'firebase/firestore';
-          export const app = getApp(${JSON.stringify(app.name)});
-          export const auth = getAuth(app);
-          export const db = getFirestore(app);
-        `;
-      },
-    }],
-  });
-  t.after(() => server.close());
-  return server;
-}
 
 test('a pharmacist signs up with three PDFs and an administrator downloads all three intact', { timeout: 90000 }, async t => {
   const firestoreHost = localEndpoint('FIRESTORE_EMULATOR_HOST');

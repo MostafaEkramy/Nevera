@@ -12,6 +12,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { requestConsultation } from '@/services/consultations';
 import type { Consultation } from '@/types';
 import Button from '@/components/ui/Button';
+import { PatientAppointments } from '@/components/consultation/ReferralDetails';
 import ConsultationQueue from '@/components/consultation/ConsultationQueue';
 import toast from 'react-hot-toast';
 
@@ -24,6 +25,7 @@ export const ConsultationPage: React.FC = () => {
 
   const [activeConsultationId, setActiveConsultationId] = useState<string | null>(null);
   const [activeConsultation, setActiveConsultation] = useState<Consultation | null>(null);
+  const [endedSessionId, setEndedSessionId] = useState<string>();
   const [inQueue, setInQueue] = useState<boolean>(false);
   const [inCall, setInCall] = useState<boolean>(false);
   const [requesting, setRequesting] = useState<boolean>(false);
@@ -83,10 +85,12 @@ export const ConsultationPage: React.FC = () => {
   };
 
   const handleCallEnded = () => {
+    setEndedSessionId(activeConsultation?.id);
     setInCall(false);
     setActiveConsultationId(null);
     setActiveConsultation(null);
     toast.success(t('toast.consultationEnded'));
+    requestAnimationFrame(() => document.getElementById('doctor-appointments')?.scrollIntoView({ block: 'center' }));
   };
 
   return (
@@ -125,26 +129,28 @@ export const ConsultationPage: React.FC = () => {
 
           {intakeOpen && (
             <form onSubmit={handleSubmitIntake} className="w-full max-w-xl rounded-2xl border border-white/40 bg-white p-5 text-stone-900 shadow-xl">
-              <h2 className="mb-4 font-serif text-lg font-bold">Patient information</h2>
+              <h2 className="mb-4 font-serif text-lg font-bold">{t('clinical.intake')}</h2>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label className="flex flex-col gap-1.5 text-xs font-semibold">Your name
-                  <input required value={patientName} onChange={(e) => setPatientName(e.target.value)} className="h-10 rounded-xl border border-stone-300 px-3 font-normal" />
+                <label className="flex flex-col gap-1.5 text-xs font-semibold">{t('clinical.name')}
+                  <input required maxLength={120} value={patientName} onChange={(e) => setPatientName(e.target.value)} className="h-10 rounded-xl border border-stone-300 px-3 font-normal" />
                 </label>
-                <label className="flex flex-col gap-1.5 text-xs font-semibold">Age
+                <label className="flex flex-col gap-1.5 text-xs font-semibold">{t('clinical.age')}
                   <input required type="number" min="1" max="120" value={patientAge} onChange={(e) => setPatientAge(e.target.value)} className="h-10 rounded-xl border border-stone-300 px-3 font-normal" />
                 </label>
               </div>
-              <label className="mt-3 flex flex-col gap-1.5 text-xs font-semibold">What problem are you experiencing?
+              <label className="mt-3 flex flex-col gap-1.5 text-xs font-semibold">{t('clinical.problem')}
                 <textarea required rows={3} maxLength={2000} value={patientProblem} onChange={(e) => setPatientProblem(e.target.value)} className="rounded-xl border border-stone-300 px-3 py-2 font-normal" />
               </label>
               <div className="mt-4 flex flex-wrap gap-2">
-                <Button type="submit" loading={requesting} className="font-semibold">Send request</Button>
-                <Button type="button" variant="ghost" onClick={() => setIntakeOpen(false)}>Cancel</Button>
+                <Button type="submit" loading={requesting} className="font-semibold">{t('clinical.send')}</Button>
+                <Button type="button" variant="ghost" onClick={() => setIntakeOpen(false)}>{t('common.cancel')}</Button>
               </div>
             </form>
           )}
         </div>
       </div>
+
+      {user && userProfile?.role === 'customer' && <PatientAppointments key={user.uid} uid={user.uid} recentSessionId={endedSessionId} />}
 
       {/* How it works 3-step grid */}
       <div className="mb-20">

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCart } from '@/contexts/CartContext';
+import { PatientAppointments } from '@/components/consultation/ReferralDetails';
 import { getCustomerRoutines } from '@/services/consultations';
 import { getProduct } from '@/services/products';
 import { SKIN_TYPES, SKIN_CONCERNS } from '@/utils/constants';
@@ -28,7 +29,7 @@ export const ProfilePage: React.FC = () => {
   const { user, userProfile, customerProfile, updateProfile } = useAuth();
   const { addMultipleItems } = useCart();
 
-  const [activeTab, setActiveTab] = useState<'personal' | 'skin' | 'routines'>('personal');
+  const [activeTab, setActiveTab] = useState<'personal' | 'skin' | 'routines' | 'appointments'>('personal');
   const [displayName, setDisplayName] = useState(userProfile?.displayName || '');
   const [phone, setPhone] = useState(userProfile?.phone || '');
   const [skinType, setSkinType] = useState(customerProfile?.skinType || 'normal');
@@ -136,8 +137,11 @@ export const ProfilePage: React.FC = () => {
           >
             {t('profile.skincareRoutines')} ({routines.length})
           </button>
+          {userProfile?.role === 'customer' && <button onClick={() => setActiveTab('appointments')} aria-pressed={activeTab === 'appointments'} className="whitespace-nowrap rounded-xl px-4 py-2 text-xs font-bold aria-pressed:bg-[var(--bg-surface)] aria-pressed:text-burgundy-primary">{t('clinical.title')}</button>}
         </div>
       </div>
+
+      {activeTab === 'appointments' && user && userProfile?.role === 'customer' && <PatientAppointments key={user.uid} uid={user.uid} />}
 
       {/* Tab: Personal Info */}
       {activeTab === 'personal' && (

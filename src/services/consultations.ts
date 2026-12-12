@@ -2,6 +2,7 @@ import {
   collection,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   setDoc,
   writeBatch,
@@ -131,7 +132,6 @@ export async function tryClaimWaitingConsultation(
       return null;
     }
 
-    const pharmRef = doc(db, 'pharmacistProfiles', pharmacistId);
     // A busy customer request is claimed transactionally. Page through a
     // bounded number of oldest requests when this pharmacist has rejected some.
     let cursor: (typeof myConsultsSnap.docs)[number] | undefined;
@@ -191,25 +191,7 @@ export async function tryClaimWaitingConsultation(
       for (const candidate of candidates) {
         const data = candidate.data() as Omit<Consultation, 'id'>;
         if ((data.rejectedBy || []).includes(pharmacistId)) continue;
-        const consultRef = doc(db, 'consultations', candidate.id);
-        const claimed = await runTransaction(db, async (tx) => {
-          const freshConsult = await tx.get(consultRef);
-          const freshPharm = await tx.get(pharmRef);
-          if (!freshConsult.exists() || !freshPharm.exists()) return false;
-
-          const cData = freshConsult.data() as Consultation;
-          const pData = freshPharm.data() as PharmacistProfile;
-          if (cData.status !== 'waiting' || pData.status !== 'approved' || pData.availability !== 'available') return false;
-
-          tx.update(pharmRef, { availability: 'busy', updatedAt: serverTimestamp() });
-          tx.update(consultRef, {
-            pharmacistId,
-            pharmacistName,
-            status: 'ringing',
-            updatedAt: serverTimestamp(),
-          });
-          return true;
-        });
+        const claimed = await claimConsultation(candidate.id, pharmacistId, pharmacistName);
         if (claimed) return candidate.id;
       }
 
@@ -223,6 +205,30 @@ export async function tryClaimWaitingConsultation(
   }
 }
 
+export async function claimConsultation(id: string, pharmacistId: string, pharmacistName: string) {
+  const consultRef = doc(db, 'consultations', id);
+  const pharmRef = doc(db, 'pharmacistProfiles', pharmacistId);
+  return runTransaction(db, async (tx) => {
+    const freshConsult = await tx.get(consultRef);
+    const freshPharm = await tx.get(pharmRef);
+    if (!freshConsult.exists() || !freshPharm.exists()) return false;
+
+    const cData = freshConsult.data() as Consultation;
+    const pData = freshPharm.data() as PharmacistProfile;
+    if (cData.status === 'ringing' && cData.pharmacistId === pharmacistId) return true;
+    if (cData.status !== 'waiting' || pData.status !== 'approved' || pData.availability !== 'available') return false;
+
+    tx.update(pharmRef, { availability: 'busy', updatedAt: serverTimestamp() });
+    tx.update(consultRef, {
+      pharmacistId,
+      pharmacistName,
+      status: 'ringing',
+      updatedAt: serverTimestamp(),
+    });
+    return true;
+  });
+}
+
 export async function savePharmacistReport(
   consultationId: string,
   report: Pick<NonNullable<Consultation['pharmacistReport']>, 'problem' | 'treatment'>
@@ -231,6 +237,24 @@ export async function savePharmacistReport(
     pharmacistReport: { ...report, updatedAt: new Date().toISOString() },
     updatedAt: serverTimestamp(),
   });
+}
+
+export function subscribeToPatientAppointments(
+  customerId: string,
+  onUpdate: (appointments: DoctorAppointment[]) => void,
+  onError: () => void
+): Unsubscribe {
+  const appointments = query(collection(db, 'doctorAppointments'), where('customerId', '==', customerId));
+  return onSnapshot(appointments, snapshot => {
+    const rows = snapshot.docs.map(d => ({ ...d.data(), id: d.id } as DoctorAppointment));
+    onUpdate(rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+  }, onError);
+}
+
+export function subscribeToReferral(id: string, onUpdate: (appointment: DoctorAppointment | null) => void, onError: () => void) {
+  return onSnapshot(doc(db, 'doctorAppointments', id), snap => {
+    onUpdate(snap.exists() ? { ...snap.data(), id: snap.id } as DoctorAppointment : null);
+  }, onError);
 }
 
 export async function getActiveDoctors(): Promise<Doctor[]> {
@@ -246,6 +270,9 @@ export async function bookDoctorReferral(
   reason: string,
   appointmentAt: string
 ): Promise<string> {
+  if (!reason.trim() || !Number.isFinite(Date.parse(appointmentAt)) || Date.parse(appointmentAt) <= Date.now()) {
+    throw new Error('A referral requires a reason and a future appointment time.');
+  }
   const appointmentRef = doc(collection(db, 'doctorAppointments'));
   const appointment: DoctorAppointment = {
     id: appointmentRef.id,
@@ -261,14 +288,25 @@ export async function bookDoctorReferral(
     status: 'requested',
     createdAt: new Date().toISOString(),
   };
+  const sessionRef = doc(db, 'consultations', consultation.id);
   const batch = writeBatch(db);
   batch.set(appointmentRef, { ...appointment, updatedAt: serverTimestamp() });
-  batch.update(doc(db, 'consultations', consultation.id), {
-    doctorAppointmentId: appointmentRef.id,
-    updatedAt: serverTimestamp(),
-  });
-  await batch.commit();
-  return appointmentRef.id;
+  batch.update(sessionRef, { doctorAppointmentId: appointmentRef.id, updatedAt: serverTimestamp() });
+  try {
+    await batch.commit();
+    return appointmentRef.id;
+  } catch (error) {
+    // A previous submission may already have committed this same request.
+    const existingId = (await getDocFromServer(sessionRef)).get('doctorAppointmentId');
+    if (existingId) {
+      const existing = await getDocFromServer(doc(db, 'doctorAppointments', existingId));
+      if (existing.get('pharmacistId') === pharmacistId && existing.get('doctorId') === doctor.id &&
+          existing.get('appointmentAt') === appointmentAt && existing.get('reason') === appointment.reason) {
+        return existingId;
+      }
+    }
+    throw error;
+  }
 }
 
 export async function acceptConsultation(
@@ -370,14 +408,17 @@ export function subscribeToConsultation(
   consultationId: string,
   onUpdate: (consultation: Consultation) => void
 ): Unsubscribe {
-  return onSnapshot(
+  let revision = 0;
+  const unsubscribe = onSnapshot(
     doc(db, 'consultations', consultationId),
     (snap) => {
+      const received = ++revision;
       if (snap.exists()) {
         const consultation = { id: snap.id, ...(snap.data() as Omit<Consultation, 'id'>) };
         if (consultation.pharmacistId && consultation.status !== 'waiting') {
           getDoc(doc(db, 'consultationPrivateData', snap.id))
             .then((privateSnap) => {
+              if (received !== revision) return;
               const privateData = privateSnap.exists() ? privateSnap.data() : undefined;
               onUpdate({
                 ...consultation,
@@ -386,6 +427,7 @@ export function subscribeToConsultation(
               });
             })
             .catch((err) => {
+              if (received !== revision) return;
               console.error('Consultation private data subscription error:', err);
               onUpdate(consultation);
             });
@@ -398,6 +440,7 @@ export function subscribeToConsultation(
       console.error('Consultation subscription error:', err);
     }
   );
+  return () => { revision++; unsubscribe(); };
 }
 
 export function subscribeToPharmacistIncoming(
