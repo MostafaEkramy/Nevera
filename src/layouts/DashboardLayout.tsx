@@ -32,7 +32,7 @@ export const DashboardLayout: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, userProfile, logout } = useAuth();
-  const { language, toggleLanguage } = useLanguage();
+  const { language, toggleLanguage, isRTL } = useLanguage();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const role = userProfile?.role || 'customer';
@@ -79,7 +79,11 @@ export const DashboardLayout: React.FC = () => {
       <aside
         className={cn(
           'fixed inset-y-0 start-0 z-50 w-64 bg-[var(--bg-surface)] border-e border-[var(--border-color)] flex flex-col transition-transform duration-300 ease-in-out lg:translate-x-0',
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+          sidebarOpen
+            ? 'translate-x-0'
+            : isRTL
+            ? 'translate-x-full lg:translate-x-0'
+            : '-translate-x-full lg:translate-x-0'
         )}
       >
         {/* Sidebar Brand Header */}
