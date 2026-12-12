@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Sparkles, ArrowRight, Video, ShieldCheck, CheckCircle2 } from 'lucide-react';
+import { Sparkles, ArrowRight, Video } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import logoImg from '@/assets/logo.jpg';
 
@@ -85,47 +85,12 @@ export const HeroSection: React.FC = () => {
             {/* Soft Burgundy Aura */}
             <div className="absolute -inset-4 rounded-[2.5rem] bg-gradient-to-tr from-burgundy-deep/25 via-burgundy-primary/15 to-blush/35 dark:from-burgundy-primary/30 dark:via-burgundy-wine/20 dark:to-burgundy-rose/15 blur-2xl pointer-events-none" />
 
-            <div className="relative rounded-[2.25rem] border border-burgundy-primary/20 dark:border-burgundy-rose/25 bg-[var(--bg-surface)]/85 dark:bg-burgundy-deep/70 backdrop-blur-xl p-7 sm:p-9 shadow-2xl flex flex-col items-center text-center gap-6">
-              {/* Royal Medallion Frame */}
-              <div className="relative group">
-                <div className="w-36 h-36 sm:w-44 sm:h-44 rounded-full p-1.5 bg-gradient-to-br from-burgundy-deep via-burgundy-primary to-burgundy-rose shadow-xl transition-transform duration-500 group-hover:scale-105">
-                  <div className="w-full h-full rounded-full overflow-hidden bg-cream p-1">
-                    <img
-                      src={logoImg}
-                      alt="NEVERA Logo"
-                      className="w-full h-full object-cover rounded-full"
-                    />
-                  </div>
-                </div>
-                <span className="absolute -bottom-3 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 px-4 py-1 rounded-full bg-gradient-to-r from-burgundy-deep to-burgundy-primary text-cream text-[10px] font-bold uppercase tracking-[0.2em] shadow-md border border-burgundy-rose/40 whitespace-nowrap">
-                  NEVERA Royal Care
-                </span>
-              </div>
-
-              <div className="pt-2 space-y-2">
-                <h2 className="font-serif text-xl sm:text-2xl font-bold text-[var(--text-primary)]">
-                  {t('home.consultation.title')}
-                </h2>
-                <p className="text-xs sm:text-sm text-[var(--text-muted)] leading-relaxed">
-                  {t('home.consultation.description')}
-                </p>
-              </div>
-
-              {/* Compact Feature Pills */}
-              <div className="w-full grid grid-cols-1 gap-2.5 pt-2 text-start">
-                <div className="flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-[var(--bg-muted)]/70 dark:bg-burgundy-primary/20 border border-[var(--border-subtle)]">
-                  <ShieldCheck className="w-4 h-4 text-burgundy-primary dark:text-burgundy-rose shrink-0" />
-                  <span className="text-xs font-medium text-[var(--text-primary)]">
-                    {t('home.features.expertConsultations.title')}
-                  </span>
-                </div>
-                <div className="flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-[var(--bg-muted)]/70 dark:bg-burgundy-primary/20 border border-[var(--border-subtle)]">
-                  <CheckCircle2 className="w-4 h-4 text-burgundy-primary dark:text-burgundy-rose shrink-0" />
-                  <span className="text-xs font-medium text-[var(--text-primary)]">
-                    {t('home.features.personalizedCare.title')}
-                  </span>
-                </div>
-              </div>
+            <div className="relative rounded-[2.25rem] overflow-hidden border border-burgundy-primary/20 dark:border-burgundy-rose/25 bg-[#FDEAF4] shadow-2xl aspect-square">
+              <img
+                src={logoImg}
+                alt="NEVERA Cosmetics Logo"
+                className="w-full h-full object-cover"
+              />
             </div>
           </div>
         </div>
