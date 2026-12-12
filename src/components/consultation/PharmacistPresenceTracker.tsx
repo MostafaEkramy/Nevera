@@ -16,10 +16,11 @@ export const PharmacistPresenceTracker: React.FC = () => {
       const profileSnap = await getDoc(profileRef);
       const activeCalls = await getDocs(query(
         collection(db, 'consultations'),
-        where('pharmacistId', '==', user.uid),
-        where('status', 'in', ['ringing', 'accepted', 'inCall'])
+        where('pharmacistId', '==', user.uid)
       ));
-      const hasAssignedCall = !activeCalls.empty;
+      const hasAssignedCall = activeCalls.docs.some((entry) =>
+        ['ringing', 'accepted', 'inCall'].includes((entry.data() as { status?: string }).status || '')
+      );
       if (profileSnap.exists() && profileSnap.data().status === 'approved' && !hasAssignedCall && profileSnap.data().availability !== 'available') {
         await updateDoc(profileRef, { availability: 'available', updatedAt: serverTimestamp() });
       }

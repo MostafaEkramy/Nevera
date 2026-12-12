@@ -105,8 +105,7 @@ export async function tryClaimWaitingConsultation(
     const myConsultsSnap = await getDocs(
       query(
         collection(db, 'consultations'),
-        where('pharmacistId', '==', pharmacistId),
-        where('status', 'in', ['ringing', 'accepted', 'inCall'])
+        where('pharmacistId', '==', pharmacistId)
       )
     );
 
@@ -114,6 +113,7 @@ export async function tryClaimWaitingConsultation(
     let hasActiveCall = false;
     for (const d of myConsultsSnap.docs) {
       const c = d.data() as Consultation;
+      if (!['ringing', 'accepted', 'inCall'].includes(c.status)) continue;
       if (c.status === 'ringing') {
         const updatedAt = d.data().updatedAt;
         const updatedMs = updatedAt instanceof Timestamp
@@ -135,27 +135,60 @@ export async function tryClaimWaitingConsultation(
     // A busy customer request is claimed transactionally. Page through a
     // bounded number of oldest requests when this pharmacist has rejected some.
     let cursor: (typeof myConsultsSnap.docs)[number] | undefined;
+    let useOrderedQuery = true;
     for (let page = 0; page < 10; page += 1) {
-      const pageQuery = cursor
-        ? query(
-            collection(db, 'consultations'),
-            where('status', '==', 'waiting'),
-            where('queueVersion', '==', 2),
-            orderBy('createdAt', 'asc'),
-            startAfter(cursor),
-            limit(50)
-          )
+      const pageQuery = useOrderedQuery
+        ? (cursor
+            ? query(
+                collection(db, 'consultations'),
+                where('status', '==', 'waiting'),
+                where('queueVersion', '==', 2),
+                orderBy('createdAt', 'asc'),
+                startAfter(cursor),
+                limit(50)
+              )
+            : query(
+                collection(db, 'consultations'),
+                where('status', '==', 'waiting'),
+                where('queueVersion', '==', 2),
+                orderBy('createdAt', 'asc'),
+                limit(50)
+              ))
         : query(
             collection(db, 'consultations'),
             where('status', '==', 'waiting'),
             where('queueVersion', '==', 2),
-            orderBy('createdAt', 'asc'),
             limit(50)
           );
-      const waitingSnap = await getDocs(pageQuery);
+      let waitingSnap;
+      try {
+        waitingSnap = await getDocs(pageQuery);
+      } catch (queryErr: unknown) {
+        if (useOrderedQuery && (queryErr as { code?: string })?.code === 'failed-precondition') {
+          useOrderedQuery = false;
+          waitingSnap = await getDocs(
+            query(
+              collection(db, 'consultations'),
+              where('status', '==', 'waiting'),
+              where('queueVersion', '==', 2),
+              limit(50)
+            )
+          );
+        } else {
+          throw queryErr;
+        }
+      }
       if (waitingSnap.empty) return null;
 
-      for (const candidate of waitingSnap.docs) {
+      const candidates = useOrderedQuery
+        ? waitingSnap.docs
+        : [...waitingSnap.docs].sort(
+            (a, b) =>
+              new Date((a.data() as Consultation).startedAt || 0).getTime() -
+              new Date((b.data() as Consultation).startedAt || 0).getTime()
+          );
+
+      for (const candidate of candidates) {
         const data = candidate.data() as Omit<Consultation, 'id'>;
         if ((data.rejectedBy || []).includes(pharmacistId)) continue;
         const consultRef = doc(db, 'consultations', candidate.id);
@@ -180,7 +213,7 @@ export async function tryClaimWaitingConsultation(
         if (claimed) return candidate.id;
       }
 
-      if (waitingSnap.size < 50) return null;
+      if (!useOrderedQuery || waitingSnap.size < 50) return null;
       cursor = waitingSnap.docs[waitingSnap.docs.length - 1];
     }
     return null;
@@ -375,7 +408,6 @@ export function subscribeToPharmacistIncoming(
   // pharmacist is assigned to every result; Rules are not query filters.
   const q = query(
     collection(db, 'consultations'),
-    where('status', '==', 'ringing'),
     where('pharmacistId', '==', pharmacistId)
   );
   return onSnapshot(
@@ -383,6 +415,7 @@ export function subscribeToPharmacistIncoming(
     (snap) => {
       const latest = snap.docs
         .map((d) => ({ id: d.id, ...(d.data() as Omit<Consultation, 'id'>) }))
+        .filter((c) => c.status === 'ringing')
         .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime())[0];
 
       if (!latest) {
@@ -414,33 +447,56 @@ export function subscribeToPharmacistIncoming(
 export function subscribeToWaitingQueue(
   onUpdate: (waitingConsultations: Consultation[]) => void
 ): Unsubscribe {
-  const q = query(
+  const orderedQuery = query(
     collection(db, 'consultations'),
     where('status', '==', 'waiting'),
     where('queueVersion', '==', 2),
     orderBy('createdAt', 'asc'),
     limit(50)
   );
-  return onSnapshot(
-    q,
-    (snap) => {
-      const list = snap.docs
-        .map((d) => ({ id: d.id, ...(d.data() as Omit<Consultation, 'id'>) }))
-        .sort((a, b) => new Date(a.startedAt).getTime() - new Date(b.startedAt).getTime());
-      onUpdate(list);
-    },
-    (err) => {
-      console.error('Waiting queue subscription error:', err);
-    }
+  const fallbackQuery = query(
+    collection(db, 'consultations'),
+    where('status', '==', 'waiting'),
+    where('queueVersion', '==', 2),
+    limit(50)
   );
+
+  let activeUnsub: Unsubscribe | null = null;
+  let cancelled = false;
+
+  const startListener = (q: typeof orderedQuery, allowFallback: boolean) => {
+    activeUnsub = onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<Consultation, 'id'>) }))
+          .sort((a, b) => new Date(a.startedAt).getTime() - new Date(b.startedAt).getTime());
+        onUpdate(list);
+      },
+      (err) => {
+        if (allowFallback && (err as { code?: string })?.code === 'failed-precondition' && !cancelled) {
+          activeUnsub?.();
+          startListener(fallbackQuery, false);
+          return;
+        }
+        console.error('Waiting queue subscription error:', err);
+      }
+    );
+  };
+
+  startListener(orderedQuery, true);
+
+  return () => {
+    cancelled = true;
+    activeUnsub?.();
+  };
 }
 
 /** Reconcile a pharmacist's busy flag after a ringing request is cancelled or expires. */
 export async function restorePharmacistAvailabilityIfIdle(pharmacistId: string): Promise<void> {
   const activeQuery = query(
     collection(db, 'consultations'),
-    where('pharmacistId', '==', pharmacistId),
-    where('status', 'in', ['ringing', 'accepted', 'inCall'])
+    where('pharmacistId', '==', pharmacistId)
   );
   const activeCalls = await getDocs(activeQuery);
   const nowMs = Date.now();
@@ -448,6 +504,7 @@ export async function restorePharmacistAvailabilityIfIdle(pharmacistId: string):
 
   for (const call of activeCalls.docs) {
     const data = call.data() as Consultation;
+    if (!['ringing', 'accepted', 'inCall'].includes(data.status)) continue;
     if (data.status === 'ringing') {
       const timestamp = call.data().updatedAt;
       const updatedMs = timestamp instanceof Timestamp ? timestamp.toMillis() : Date.parse(data.startedAt);
