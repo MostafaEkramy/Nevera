@@ -1,28 +1,44 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowRight, Sparkles } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, ShoppingBag, Sparkles } from 'lucide-react';
 import type { Product } from '@/types';
-import { getFeaturedProducts } from '@/services/products';
-import ProductGrid from '@/components/store/ProductGrid';
+import { getProducts } from '@/services/products';
+import ProductCard from '@/components/store/ProductCard';
 import Button from '@/components/ui/Button';
+import { useCart } from '@/contexts/CartContext';
+import { useLanguage } from '@/contexts/LanguageContext';
 
 export const FeaturedProducts: React.FC = () => {
   const { t } = useTranslation();
+  const { isRTL } = useLanguage();
+  const { itemCount } = useCart();
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
+  const trackRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    getFeaturedProducts(4)
+    getProducts({ sortBy: 'featured' })
       .then((res) => {
-        setProducts(res);
+        setProducts(res.products);
       })
       .finally(() => setLoading(false));
   }, []);
 
+  const scrollTrack = (direction: 'prev' | 'next') => {
+    const el = trackRef.current;
+    if (!el) return;
+    const step = Math.max(280, Math.round(el.clientWidth * 0.75));
+    const sign = direction === 'next' ? 1 : -1;
+    el.scrollBy({
+      left: isRTL ? -sign * step : sign * step,
+      behavior: 'smooth',
+    });
+  };
+
   return (
     <section className="py-20 sm:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 mb-12 text-start">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 mb-10 text-start">
         <div className="space-y-2.5">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-burgundy-primary/10 dark:bg-burgundy-rose/15 text-burgundy-primary dark:text-burgundy-rose text-[11px] font-bold uppercase tracking-[0.18em]">
             <Sparkles className="w-3.5 h-3.5" />
@@ -36,19 +52,87 @@ export const FeaturedProducts: React.FC = () => {
           </p>
         </div>
 
-        <Link to="/store" className="shrink-0">
-          <Button
-            variant="outline"
-            icon={ArrowRight}
-            iconPosition="end"
-            className="rounded-full px-6 border-burgundy-primary/30 hover:border-burgundy-primary"
-          >
-            {t('common.viewAll')}
-          </Button>
-        </Link>
+        <div className="flex items-center gap-3 shrink-0 flex-wrap">
+          {products.length > 1 && (
+            <div className="hidden sm:flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => scrollTrack('prev')}
+                aria-label="Scroll previous"
+                className="w-10 h-10 rounded-full border border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-burgundy-primary hover:text-burgundy-primary transition-colors flex items-center justify-center shadow-sm"
+              >
+                <ChevronLeft className="w-4 h-4 rtl-flip" />
+              </button>
+              <button
+                type="button"
+                onClick={() => scrollTrack('next')}
+                aria-label="Scroll next"
+                className="w-10 h-10 rounded-full border border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-burgundy-primary hover:text-burgundy-primary transition-colors flex items-center justify-center shadow-sm"
+              >
+                <ChevronRight className="w-4 h-4 rtl-flip" />
+              </button>
+            </div>
+          )}
+
+          {itemCount > 0 && (
+            <Link to="/cart">
+              <Button
+                variant="secondary"
+                icon={ShoppingBag}
+                className="rounded-full px-5"
+              >
+                {t('nav.cart')} ({itemCount})
+              </Button>
+            </Link>
+          )}
+
+          <Link to="/store">
+            <Button
+              variant="outline"
+              icon={ArrowRight}
+              iconPosition="end"
+              className="rounded-full px-6 border-burgundy-primary/30 hover:border-burgundy-primary"
+            >
+              {t('common.viewAll')}
+            </Button>
+          </Link>
+        </div>
       </div>
 
-      <ProductGrid products={products} loading={loading} />
+      {loading ? (
+        <div className="flex gap-6 overflow-hidden">
+          {[...Array(4)].map((_, idx) => (
+            <div
+              key={idx}
+              className="min-w-[265px] sm:min-w-[285px] flex-1 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 flex flex-col gap-4"
+            >
+              <div className="w-full aspect-square rounded-xl skeleton" />
+              <div className="h-5 w-3/4 rounded skeleton" />
+              <div className="h-3 w-full rounded skeleton" />
+              <div className="h-10 w-full rounded-xl skeleton mt-2" />
+            </div>
+          ))}
+        </div>
+      ) : products.length === 0 ? (
+        <div className="py-14 text-center rounded-3xl border border-dashed border-[var(--border-color)] bg-[var(--bg-surface)]/50">
+          <p className="text-sm text-[var(--text-muted)]">{t('store.noProducts')}</p>
+        </div>
+      ) : (
+        <div className="relative rounded-3xl border border-[var(--border-subtle)] bg-gradient-to-b from-[var(--bg-muted)]/35 via-[var(--bg-surface)]/60 to-burgundy-primary/[0.04] dark:to-burgundy-deep/30 p-4 sm:p-6 shadow-sm">
+          <div
+            ref={trackRef}
+            className="flex gap-5 sm:gap-6 overflow-x-auto scroll-smooth snap-x snap-mandatory pb-3 [scrollbar-width:thin] [scrollbar-color:var(--color-burgundy-rose)_transparent]"
+          >
+            {products.map((product) => (
+              <ProductCard
+                key={product.id}
+                product={product}
+                className="min-w-[260px] sm:min-w-[285px] max-w-[300px] shrink-0 snap-start"
+              />
+            ))}
+          </div>
+        </div>
+      )}
     </section>
   );
 };
