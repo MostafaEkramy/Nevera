@@ -15,7 +15,7 @@ export const HeroSection: React.FC = () => {
       <div className="absolute -top-24 start-1/4 w-72 sm:w-[28rem] h-72 sm:h-[28rem] rounded-full bg-burgundy-primary/15 dark:bg-burgundy-primary/25 blur-3xl pointer-events-none animate-float" />
       <div className="absolute bottom-0 end-1/6 w-72 sm:w-[32rem] h-72 sm:h-[32rem] rounded-full bg-burgundy-wine/10 dark:bg-burgundy-wine/20 blur-3xl pointer-events-none" />
 
-      <div className="relative max-w-7xl mx-auto w-full z-10 grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center">
+      <div className="relative max-w-7xl mx-auto w-full z-10 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-6 items-center">
         {/* Editorial Copy Column */}
         <div className="lg:col-span-7 flex flex-col items-center lg:items-start text-center lg:text-start">
           <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[var(--bg-surface)]/90 dark:bg-burgundy-deep/70 border border-burgundy-primary/25 dark:border-burgundy-rose/30 shadow-sm backdrop-blur-md mb-6">
@@ -80,17 +80,19 @@ export const HeroSection: React.FC = () => {
         </div>
 
         {/* Visual Showcase Column */}
-        <div className="lg:col-span-5 flex justify-center lg:justify-end">
-          <div className="relative w-full max-w-md">
+        <div className="lg:col-span-5 flex justify-center lg:justify-start">
+          <div className="relative w-full max-w-[26rem]">
             {/* Soft Burgundy Aura */}
-            <div className="absolute -inset-4 rounded-[2.5rem] bg-gradient-to-tr from-burgundy-deep/25 via-burgundy-primary/15 to-blush/35 dark:from-burgundy-primary/30 dark:via-burgundy-wine/20 dark:to-burgundy-rose/15 blur-2xl pointer-events-none" />
+            <div className="absolute -inset-4 rounded-[2.75rem] bg-gradient-to-tr from-burgundy-deep/25 via-burgundy-primary/15 to-blush/35 dark:from-burgundy-primary/30 dark:via-burgundy-wine/20 dark:to-burgundy-rose/15 blur-2xl pointer-events-none" />
 
-            <div className="relative rounded-[2.25rem] overflow-hidden border border-burgundy-primary/20 dark:border-burgundy-rose/25 bg-[#FDEAF4] shadow-2xl aspect-square">
-              <img
-                src={logoImg}
-                alt="NEVERA Cosmetics Logo"
-                className="w-full h-full object-cover"
-              />
+            <div className="relative rounded-[2.5rem] p-2 bg-gradient-to-br from-burgundy-deep via-burgundy-primary to-gold-accent/80 shadow-2xl">
+              <div className="rounded-[2.05rem] overflow-hidden bg-[#FDEAF4] aspect-square ring-1 ring-white/40">
+                <img
+                  src={logoImg}
+                  alt="NEVERA Cosmetics Logo"
+                  className="w-full h-full object-cover"
+                />
+              </div>
             </div>
           </div>
         </div>
