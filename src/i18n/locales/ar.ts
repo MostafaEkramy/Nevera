@@ -312,7 +312,7 @@ const ar = {
       whatsapp: 'واتساب',
       phoneValue: '+20 10 2343 5715',
       email: 'البريد الإلكتروني',
-      emailValue: 'mostafaekramymohamed@gmail.com',
+      emailValue: 'neveracosmo@gmail.com',
       hours: 'أوقات العمل',
       hoursValue: 'الأحد - الخميس، 9:00 صباحاً - 6:00 مساءً',
     },
