@@ -1,15 +1,5 @@
-# NEVERA — 3D Avatar Assets Directory
+# Consultation avatars
 
-This folder is designated for local 3D pharmacist avatar assets (GLB / GLTF formats).
+The male and female pharmacist portraits are local GLB assets derived from Microsoft Rocketbox. Each file includes its source attribution and MIT license. Both assets embed their textures and provide a `viseme_aa` morph for speech.
 
-### Default Behavior:
-NEVERA comes equipped with a procedural 3D Pharmacist Avatar built with Three.js geometry, featuring:
-- Studio clinical lab coat in the signature burgundy & cream palette.
-- Dynamic idle breathing and head-swaying animations.
-- Real-time mouth synchronization with the pharmacist's voice audio using the Web Audio API.
-- Fallback avatar for systems without WebGL support.
-
-### Adding a Custom 3D Model:
-To use an external custom 3D model:
-1. Place your GLB model file here: `/public/models/pharmacist-avatar.glb`.
-2. The avatar component (`src/components/avatar/PharmacistAvatar.tsx`) will load and bind the model's morph targets (such as `viseme_aa`, `mouthOpen`, or jaw bone) to the live audio level.
+The female asset normalizes the integer vertex colors on the scalp crown so the original hair texture renders correctly.

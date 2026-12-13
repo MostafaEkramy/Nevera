@@ -1,4 +1,9 @@
 const en = {
+  clinical: {
+    avatarLabel: 'Pharmacist avatar',
+    avatarMale: 'Male pharmacist',
+    avatarFemale: 'Female pharmacist',
+  },
   nav: {
     home: 'Home',
     store: 'Store',

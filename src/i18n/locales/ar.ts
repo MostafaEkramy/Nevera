@@ -1,4 +1,9 @@
 const ar = {
+  clinical: {
+    avatarLabel: 'شخصية الصيدلي',
+    avatarMale: 'صيدلي',
+    avatarFemale: 'صيدلانية',
+  },
   nav: {
     home: 'الرئيسية',
     store: 'المتجر',

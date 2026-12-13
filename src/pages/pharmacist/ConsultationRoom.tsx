@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { collection, query, where, getDocs } from 'firebase/firestore';
@@ -28,6 +28,8 @@ import type { Consultation, CustomerProfile, Doctor, Product } from '@/types';
 import CustomerInfo from '@/components/pharmacist/CustomerInfo';
 import ConsultationNotes from '@/components/pharmacist/ConsultationNotes';
 import PharmacistAvatar from '@/components/avatar/PharmacistAvatar';
+import AvatarModelSelect from '@/components/avatar/AvatarModelSelect';
+import { isPharmacistModel, type PharmacistModel } from '@/utils/pharmacistAvatar';
 import Button from '@/components/ui/Button';
 import toast from 'react-hot-toast';
 
@@ -38,6 +40,21 @@ export const ConsultationRoom: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, userProfile } = useAuth();
+  const preferenceKey = user && `nevera.pharmacistModel.${user.uid}`;
+  const savedModel = useMemo(() => {
+    try {
+      const saved = preferenceKey && localStorage.getItem(preferenceKey);
+      if (isPharmacistModel(saved)) return saved;
+    } catch { /* Storage may be disabled on this device. */ }
+    return 'male';
+  }, [preferenceKey]);
+  const [choice, setChoice] = useState<{ key: string; model: PharmacistModel } | null>(null);
+  const avatarModel = choice && choice.key === preferenceKey ? choice.model : savedModel;
+  const chooseAvatar = (model: PharmacistModel) => {
+    if (!preferenceKey) return;
+    setChoice({ key: preferenceKey, model });
+    try { localStorage.setItem(preferenceKey, model); } catch { /* The in-call choice still applies. */ }
+  };
 
   const initialConsultationId = (location.state as { consultationId?: string })?.consultationId;
   const [resolvedConsultationId, setResolvedConsultationId] = useState<string | undefined>(
@@ -293,12 +310,14 @@ export const ConsultationRoom: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Left Column: 3D Avatar Preview or Call Session */}
         <div className="lg:col-span-2 flex flex-col gap-6">
-          <div className="w-full aspect-[16/10] min-h-[280px] sm:min-h-[380px] rounded-3xl overflow-hidden shadow-xl border border-[var(--border-subtle)]">
-            <PharmacistAvatar
-              audioLevel={0.04}
-              pharmacistName={user?.displayName || 'Clinical Pharmacist Avatar'}
-            />
-          </div>
+          {activeConsultation?.status !== 'inCall' && (
+            <>
+              <AvatarModelSelect value={avatarModel} onChange={chooseAvatar} />
+              <div className="w-full aspect-[16/10] min-h-[280px] sm:min-h-[380px] rounded-3xl overflow-hidden shadow-xl border border-[var(--border-subtle)]">
+                <PharmacistAvatar model={avatarModel} pharmacistName={userProfile?.displayName || user?.displayName || t('clinical.avatarLabel')} />
+              </div>
+            </>
+          )}
 
           {/* Clinical Notes Editor */}
           <ConsultationNotes onSave={handleSaveNotes} />
@@ -425,8 +444,11 @@ export const ConsultationRoom: React.FC = () => {
       {/* Active Call Overlay if live call active */}
       {activeConsultation && activeConsultation.status === 'inCall' && (
         <AudioCallInterface
+          key={activeConsultation.id}
           consultation={activeConsultation}
           role="callee"
+          avatarModel={avatarModel}
+          onAvatarModelChange={chooseAvatar}
           onCallEnded={() => setActiveConsultation((current) => current ? { ...current, status: 'ended' } : current)}
         />
       )}

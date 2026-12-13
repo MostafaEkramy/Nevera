@@ -9,6 +9,8 @@ import {
 } from 'firebase/firestore';
 import { db } from './firebase';
 import { STUN_SERVERS } from '@/utils/constants';
+import type { PharmacistModel } from '@/utils/pharmacistAvatar';
+import { connectCallAvatar } from './callAvatar';
 
 export interface SignalingData {
   consultationId: string;
@@ -31,10 +33,18 @@ export class WebRTCAudioService {
   private processedCandidateCount = 0;
   private answerSent = false;
   private isCleanedUp = false;
+  private avatar?: ReturnType<typeof connectCallAvatar>;
+  private model: PharmacistModel = 'male';
 
   public onRemoteStream?: (stream: MediaStream) => void;
   public onConnectionStateChange?: (state: RTCPeerConnectionState) => void;
   public onError?: (error: string) => void;
+  public onAvatarModel?: (model: PharmacistModel) => void;
+
+  public setAvatarModel(model: PharmacistModel): void {
+    this.model = model;
+    this.avatar?.send();
+  }
 
   constructor(consultationId: string, role: 'caller' | 'callee') {
     this.consultationId = consultationId;
@@ -60,6 +70,7 @@ export class WebRTCAudioService {
 
       // 2. Initialize RTCPeerConnection with free Google STUN
       this.peerConnection = new RTCPeerConnection(STUN_SERVERS);
+      this.avatar = connectCallAvatar(this.peerConnection, this.role, () => this.model, (model) => this.onAvatarModel?.(model));
       this.remoteStream = new MediaStream();
 
       // Add local audio tracks to peer connection
@@ -255,6 +266,8 @@ export class WebRTCAudioService {
 
   public cleanup(): void {
     this.isCleanedUp = true;
+    this.avatar?.close();
+    this.avatar = undefined;
 
     if (this.unsubscribeSignaling) {
       this.unsubscribeSignaling();

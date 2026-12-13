@@ -69,9 +69,8 @@ As specified by the NEVERA architecture, the public navigation bar contains exac
 - **Firestore Signaling**: Real-time exchange of SDP Offers, Answers, and ICE candidates in the `callSignaling` collection.
 - **Fair Queue Smart Allocation**: Automatic matchmaking allocates waiting customers to the next approved, available pharmacist without manual customer selection.
 - **3D Pharmacist Avatar**: Built with Three.js and `@react-three/fiber`, featuring:
-  - Procedural Egyptian-inspired burgundy & cream clinical lab coat and medical emblem.
-  - Idle breathing, natural head sway, and ambient motion.
-  - Web Audio API real-time frequency analysis (`AnalyserNode`) that synchronizes the avatar's mouth movements with live pharmacist audio.
+  - The pharmacist selects a male or female GLB portrait in the consultation room. The choice is remembered on this device and shared with the patient over the call.
+  - The Web Audio API measures the pharmacist's voice level and drives the model's mouth shape on both sides of the call.
   - Elegant fallback avatar in case WebGL is unavailable.
 
 ---
