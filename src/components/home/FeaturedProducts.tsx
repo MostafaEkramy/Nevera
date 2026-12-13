@@ -4,14 +4,12 @@ import { useTranslation } from 'react-i18next';
 import { ArrowRight, ShoppingBag, Sparkles } from 'lucide-react';
 import type { Product } from '@/types';
 import { getProducts } from '@/services/products';
-import ProductCard from '@/components/store/ProductCard';
+import ProductCarousel from './ProductCarousel';
 import Button from '@/components/ui/Button';
 import { useCart } from '@/contexts/CartContext';
-import { useLanguage } from '@/contexts/LanguageContext';
 
 export const FeaturedProducts: React.FC = () => {
   const { t } = useTranslation();
-  const { isRTL } = useLanguage();
   const { itemCount } = useCart();
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
@@ -23,10 +21,6 @@ export const FeaturedProducts: React.FC = () => {
       })
       .finally(() => setLoading(false));
   }, []);
-
-  const shouldLoop = products.length > 1;
-  const displayProducts = shouldLoop ? [...products, ...products] : products;
-  const durationSeconds = Math.max(18, products.length * 5);
 
   return (
     <section className="py-20 sm:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full">
@@ -89,36 +83,7 @@ export const FeaturedProducts: React.FC = () => {
           <p className="text-sm text-[var(--text-muted)]">{t('store.noProducts')}</p>
         </div>
       ) : (
-        <div
-          dir="ltr"
-          className="group relative overflow-hidden rounded-3xl border border-[var(--border-subtle)] bg-gradient-to-b from-[var(--bg-muted)]/35 via-[var(--bg-surface)]/60 to-burgundy-primary/[0.04] dark:to-burgundy-deep/30 p-4 sm:p-6 shadow-sm"
-        >
-          <div
-            style={
-              shouldLoop
-                ? { animation: `marquee ${durationSeconds}s linear infinite` }
-                : undefined
-            }
-            className={`flex w-max ${
-              shouldLoop
-                ? 'group-hover:[animation-play-state:paused] motion-reduce:![animation:none]'
-                : ''
-            }`}
-          >
-            {displayProducts.map((product, index) => (
-              <div
-                key={`${product.id}-${index}`}
-                dir={isRTL ? 'rtl' : 'ltr'}
-                className="shrink-0 pr-5 sm:pr-6"
-              >
-                <ProductCard
-                  product={product}
-                  className="w-[260px] sm:w-[285px] h-full"
-                />
-              </div>
-            ))}
-          </div>
-        </div>
+        <ProductCarousel products={products} />
       )}
     </section>
   );

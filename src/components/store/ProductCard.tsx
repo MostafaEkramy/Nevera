@@ -11,9 +11,10 @@ import Button from '@/components/ui/Button';
 export interface ProductCardProps {
   product: Product;
   className?: string;
+  tabIndex?: number;
 }
 
-export const ProductCard: React.FC<ProductCardProps> = ({ product, className }) => {
+export const ProductCard: React.FC<ProductCardProps> = ({ product, className, tabIndex }) => {
   const { t } = useTranslation();
   const { isRTL, language } = useLanguage();
   const { addItem } = useCart();
@@ -28,16 +29,16 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, className }) 
 
   return (
     <div
-      className={`group relative flex flex-col rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden shadow-sm hover:shadow-xl hover:border-burgundy-primary/40 transition-all duration-300 text-start ${
+      className={`group/product relative flex flex-col rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden shadow-sm hover:shadow-xl hover:border-burgundy-primary/40 transition-all duration-300 text-start ${
         className || ''
       }`}
     >
       {/* Product Image Area */}
-      <Link to={`/store/${product.id}`} className="relative w-full aspect-square overflow-hidden bg-stone-100 dark:bg-stone-900 block">
+      <Link tabIndex={tabIndex} to={`/store/${product.id}`} className="group/photo relative w-full aspect-square overflow-hidden bg-stone-100 dark:bg-stone-900 block">
         <img
           src={mainImage}
           alt={displayName}
-          className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
+          className="w-full h-full object-cover object-center group-hover/product:scale-105 transition-transform duration-500"
           loading="lazy"
         />
 
@@ -69,8 +70,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, className }) 
         </div>
 
         {/* Quick View Hover overlay */}
-        <div className="absolute inset-0 bg-stone-950/20 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center">
-          <span className="px-3 py-1.5 rounded-xl bg-white/90 dark:bg-stone-900/90 text-xs font-semibold text-[var(--text-primary)] shadow-md flex items-center gap-1.5 transform translate-y-2 group-hover:translate-y-0 transition-transform">
+        <div className="absolute inset-0 bg-stone-950/20 opacity-0 group-hover/product:opacity-100 group-focus-visible/photo:opacity-100 transition-opacity duration-300 flex items-center justify-center">
+          <span className="px-3 py-1.5 rounded-xl bg-white/90 dark:bg-stone-900/90 text-xs font-semibold text-[var(--text-primary)] shadow-md flex items-center gap-1.5 transform translate-y-2 group-hover/product:translate-y-0 group-focus-visible/photo:translate-y-0 transition-transform">
             <Eye className="w-3.5 h-3.5" />
             {t('store.viewProduct')}
           </span>
@@ -81,6 +82,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, className }) 
       <div className="flex-1 p-5 flex flex-col justify-between">
         <div className="flex flex-col gap-1.5">
           <Link
+            tabIndex={tabIndex}
             to={`/store/${product.id}`}
             className="font-serif text-base font-semibold text-[var(--text-primary)] hover:text-burgundy-primary transition-colors line-clamp-1"
           >
@@ -105,6 +107,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, className }) 
           </div>
 
           <Button
+            tabIndex={tabIndex}
             size="sm"
             variant={isOutOfStock ? 'secondary' : 'primary'}
             disabled={isOutOfStock}
