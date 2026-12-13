@@ -1,5 +1,8 @@
 const en = {
   clinical: {
+    avatarLabel: 'Pharmacist avatar',
+    avatarMale: 'Male pharmacist',
+    avatarFemale: 'Female pharmacist',
     thisSession: 'Referral from this session',
     endRetry: 'Could not save the end of this session. Press End call to retry.',
     claimUnavailable: 'This request is no longer available to accept.',

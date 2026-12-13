@@ -1,5 +1,8 @@
 const ar = {
   clinical: {
+    avatarLabel: 'شخصية الصيدلي',
+    avatarMale: 'صيدلي',
+    avatarFemale: 'صيدلانية',
     thisSession: 'إحالة الجلسة الأخيرة',
     endRetry: 'تعذّر حفظ انتهاء الجلسة. اضغط إنهاء المكالمة للمحاولة مرة أخرى.',
     claimUnavailable: 'الطلب لم يعد متاحًا لاستقباله.',

@@ -258,6 +258,7 @@ export const ConsultationPage: React.FC = () => {
       {/* Live Audio Call Modal Overlay with 3D Avatar */}
       {inCall && activeConsultation && (
         <AudioCallInterface
+          key={activeConsultation.id}
           consultation={activeConsultation}
           role="caller"
           onCallEnded={handleCallEnded}

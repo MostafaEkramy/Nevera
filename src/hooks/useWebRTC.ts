@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { WebRTCAudioService } from '@/services/webrtc';
+import type { PharmacistModel } from '@/utils/pharmacistAvatar';
 
 export interface UseWebRTCOptions {
   consultationId: string;
   role: 'caller' | 'callee';
   autoStart?: boolean;
+  avatarModel?: PharmacistModel;
 }
 
-export function useWebRTC({ consultationId, role, autoStart = true }: UseWebRTCOptions) {
+export function useWebRTC({ consultationId, role, autoStart = true, avatarModel = 'male' }: UseWebRTCOptions) {
+  const [remoteModel, setRemoteModel] = useState<PharmacistModel | null>(null);
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
   const [isMuted, setIsMuted] = useState<boolean>(false);
@@ -51,6 +54,7 @@ export function useWebRTC({ consultationId, role, autoStart = true }: UseWebRTCO
 
     const service = new WebRTCAudioService(consultationId, role);
     serviceRef.current = service;
+    service.onAvatarModel = setRemoteModel;
 
     service.onRemoteStream = (stream) => {
       setRemoteStream(stream);
@@ -90,7 +94,12 @@ export function useWebRTC({ consultationId, role, autoStart = true }: UseWebRTCO
     };
   }, [consultationId, role, autoStart, startDurationTimer, stopDurationTimer]);
 
+  useEffect(() => {
+    if (autoStart && role === 'callee') serviceRef.current?.setAvatarModel(avatarModel);
+  }, [avatarModel, consultationId, role, autoStart]);
+
   return {
+    remoteModel,
     localStream,
     remoteStream,
     isMuted,

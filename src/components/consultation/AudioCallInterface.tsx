@@ -7,28 +7,36 @@ import { useAudioAnalyzer } from '@/hooks/useAudioAnalyzer';
 import { endConsultation, setPharmacistAvailability, subscribeToConsultation } from '@/services/consultations';
 import { formatDuration } from '@/utils/helpers';
 import PharmacistAvatar from '@/components/avatar/PharmacistAvatar';
+import AvatarFallback from '@/components/avatar/AvatarFallback';
+import AvatarModelSelect from '@/components/avatar/AvatarModelSelect';
+import type { PharmacistModel } from '@/utils/pharmacistAvatar';
 import type { Consultation } from '@/types';
 
 export interface AudioCallInterfaceProps {
   consultation: Consultation;
   role: 'caller' | 'callee';
   onCallEnded: () => void;
+  avatarModel?: PharmacistModel;
+  onAvatarModelChange?: (model: PharmacistModel) => void;
 }
 
 export const AudioCallInterface: React.FC<AudioCallInterfaceProps> = ({
   consultation,
   role,
   onCallEnded,
+  avatarModel = 'male',
+  onAvatarModelChange,
 }) => {
   const { t } = useTranslation();
   const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
   const endedHandledRef = useRef(false);
   const onCallEndedRef = useRef(onCallEnded);
-  onCallEndedRef.current = onCallEnded;
+  useEffect(() => { onCallEndedRef.current = onCallEnded; }, [onCallEnded]);
 
   const {
     localStream,
     remoteStream,
+    remoteModel,
     isMuted,
     connectionState,
     callDuration,
@@ -38,6 +46,7 @@ export const AudioCallInterface: React.FC<AudioCallInterfaceProps> = ({
   } = useWebRTC({
     consultationId: consultation.id,
     role,
+    avatarModel,
     autoStart: true,
   });
 
@@ -74,8 +83,10 @@ export const AudioCallInterface: React.FC<AudioCallInterfaceProps> = ({
 
   // Audio analyzer hooks: customer analyzes remote stream (pharmacist voice) to animate avatar
   // pharmacist analyzes own local stream to preview mouth movement
-  const streamToAnalyze = role === 'caller' ? remoteStream || localStream : localStream;
+  const streamToAnalyze = role === 'caller' ? remoteStream : isMuted ? null : localStream;
   const { audioLevel } = useAudioAnalyzer(streamToAnalyze);
+  const model = role === 'callee' ? avatarModel : remoteModel;
+  const pharmacistName = consultation.pharmacistName || t('clinical.avatarLabel');
 
   const handleEndCall = async () => {
     if (endedHandledRef.current) return;
@@ -147,19 +158,20 @@ export const AudioCallInterface: React.FC<AudioCallInterfaceProps> = ({
 
         {/* 3D Avatar Center Stage */}
         <div className="flex-1 p-4 sm:p-6 flex items-center justify-center min-h-0">
-          <PharmacistAvatar
-            audioLevel={audioLevel}
-            pharmacistName={displayName}
-            className="w-full h-full max-h-[540px]"
-          />
+          {model ? (
+            <PharmacistAvatar model={model} audioLevel={audioLevel} pharmacistName={pharmacistName}
+              className="w-full h-full max-h-[540px]" />
+          ) : <AvatarFallback audioLevel={audioLevel} pharmacistName={pharmacistName} />}
         </div>
 
         {/* Call Controls Bar */}
         <div className="p-6 bg-[var(--bg-muted)]/50 border-t border-[var(--border-subtle)] flex items-center justify-between">
-          <div className="hidden sm:flex items-center gap-2 text-xs text-[var(--text-muted)]">
+          {role === 'callee' && onAvatarModelChange ? (
+            <AvatarModelSelect value={avatarModel} onChange={onAvatarModelChange} />
+          ) : <div className="hidden sm:flex items-center gap-2 text-xs text-[var(--text-muted)]">
             <Shield className="w-4 h-4 text-emerald-600" />
             <span>Encrypted WebRTC Audio Session</span>
-          </div>
+          </div>}
 
           <div className="flex items-center gap-4 mx-auto sm:mx-0">
             {/* Mute Button */}
