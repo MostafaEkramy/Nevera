@@ -574,6 +574,50 @@ export async function setPharmacistAvailability(
   });
 }
 
+export type AdminConsultation = Consultation & { intakeUnavailable?: boolean };
+
+// Intake is written once, while the call status and pharmacist report can change.
+// Keep the private reads local to this admin page and reuse them across updates.
+export function subscribeToAdminConsultations(
+  onUpdate: (sessions: AdminConsultation[]) => void,
+  onError: () => void
+): Unsubscribe {
+  const intakes = new Map<string, Promise<ConsultationIntake | undefined>>();
+  let revision = 0;
+  const sessions = query(collection(db, 'consultations'), orderBy('createdAt', 'desc'));
+  const unsubscribe = onSnapshot(sessions, async snapshot => {
+    const current = ++revision;
+    try {
+      const rows = await Promise.all(snapshot.docs.map(async entry => {
+        const session = { ...entry.data(), id: entry.id } as Consultation;
+        let intake = intakes.get(entry.id);
+        if (!intake) {
+          intake = getDoc(doc(db, 'consultationPrivateData', entry.id))
+            .then(data => data.data()?.customerIntake as ConsultationIntake | undefined);
+          intakes.set(entry.id, intake);
+        }
+        try {
+          return { ...session, customerIntake: await intake ?? session.customerIntake };
+        } catch {
+          // One unavailable form should not hide reports from the rest of the list.
+          intakes.delete(entry.id);
+          return { ...session, intakeUnavailable: !session.customerIntake };
+        }
+      }));
+      if (revision === current) onUpdate(rows);
+    } catch {
+      if (revision === current) onError();
+    }
+  }, () => {
+    revision++;
+    onError();
+  });
+  return () => {
+    revision++;
+    unsubscribe();
+  };
+}
+
 export async function getConsultationHistory(
   userId: string,
   role: 'customer' | 'pharmacist' | 'admin'
