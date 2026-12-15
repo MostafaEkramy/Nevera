@@ -7,6 +7,7 @@ import type { Product } from '@/types';
 
 // Five cards cover the 1280px section even at the narrowest 260px card width.
 const edgeCards = 5;
+const slideDuration = 220;
 const modulo = (value: number, size: number) => ((value % size) + size) % size;
 
 export default function ProductCarousel({ products }: { products: Product[] }) {
@@ -14,7 +15,7 @@ export default function ProductCarousel({ products }: { products: Product[] }) {
   const { isRTL } = useLanguage();
   const viewport = useRef<HTMLDivElement>(null);
   const step = useRef(0);
-  const resumeAt = useRef(0);
+  const slide = useRef<{ startedAt: number; distance: number; applied: number } | null>(null);
   const hovered = useRef(false);
   const keyboardFocus = useRef(false);
   const pressed = useRef(false);
@@ -52,10 +53,21 @@ export default function ProductCarousel({ products }: { products: Product[] }) {
         rail.scrollLeft = sign * (padding * width + modulo(offset, count * width));
       }
     };
+    let lastScroll = rail.scrollLeft;
     const tick = (now: number) => {
-      const elapsed = lastTime ? Math.min(now - lastTime, 50) : 0;
+      const elapsed = Math.max(0, Math.min(now - lastTime, 50));
       lastTime = now;
-      if (!hovered.current && !pressed.current && !keyboardFocus.current && now >= resumeAt.current) {
+      const current = slide.current;
+      if (current) {
+        // Use one animation clock so autoplay continues as soon as the arrow finishes.
+        const progress = Math.min(1, Math.max(0, now - current.startedAt) / slideDuration);
+        const offset = Math.round(current.distance * (1 - (1 - progress) ** 2));
+        rail.scrollLeft += sign * (offset - current.applied);
+        current.applied = offset;
+        center();
+        if (progress === 1) slide.current = null;
+      } else if (!hovered.current && !pressed.current && !keyboardFocus.current && rail.scrollLeft === lastScroll) {
+        // Let native touch and trackpad scrolling finish before advancing.
         const distance = fraction + elapsed * (step.current * count / Math.max(18000, count * 5000));
         const pixels = Math.floor(distance);
         fraction = distance - pixels;
@@ -64,11 +76,13 @@ export default function ProductCarousel({ products }: { products: Product[] }) {
           center();
         }
       }
+      lastScroll = rail.scrollLeft;
       frame = requestAnimationFrame(tick);
     };
     const updatePlayback = () => {
       cancelAnimationFrame(frame);
-      lastTime = 0;
+      lastTime = performance.now();
+      if (motion.matches) slide.current = null;
       if (visible && !motion.matches) frame = requestAnimationFrame(tick);
     };
     const observer = new IntersectionObserver(([entry]) => {
@@ -84,20 +98,26 @@ export default function ProductCarousel({ products }: { products: Product[] }) {
       motion.removeEventListener('change', updatePlayback);
       rail.removeEventListener('scrollend', center);
       cancelAnimationFrame(frame);
+      slide.current = null;
       step.current = 0;
     };
   }, [count, padding, sign]);
 
-  const pauseBriefly = () => { resumeAt.current = performance.now() + 1500; };
   const move = (direction: number) => {
-    pauseBriefly();
-    viewport.current?.scrollBy({
-      left: sign * direction * step.current,
-      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-    });
+    const rail = viewport.current;
+    if (!rail) return;
+    const current = slide.current;
+    const remaining = current ? current.distance - current.applied : 0;
+    const distance = direction * step.current + remaining;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      rail.scrollLeft += sign * distance;
+      return;
+    }
+    slide.current = { startedAt: performance.now(), distance, applied: 0 };
   };
   const startDrag = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || !padding) return;
+    slide.current = null;
     pressed.current = true;
     dragged.current = false;
     if (event.pointerType === 'mouse') drag.current = { x: event.clientX, scroll: event.currentTarget.scrollLeft };
@@ -115,7 +135,6 @@ export default function ProductCarousel({ products }: { products: Product[] }) {
   const finishDrag = () => {
     pressed.current = false;
     drag.current = null;
-    pauseBriefly();
   };
   const buttonClass = 'absolute top-1/2 z-10 grid size-11 -translate-y-1/2 place-items-center rounded-full border border-[var(--border-color)] bg-[var(--bg-surface)] text-burgundy-primary shadow-md hover:bg-blush focus-visible:outline-2 focus-visible:outline-burgundy-primary dark:text-burgundy-rose';
 
@@ -131,7 +150,8 @@ export default function ProductCarousel({ products }: { products: Product[] }) {
         onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={finishDrag} onPointerCancel={finishDrag}
         onFocusCapture={e => { keyboardFocus.current = e.target.matches(':focus-visible'); }}
         onBlurCapture={() => { keyboardFocus.current = false; }}
-        onWheel={pauseBriefly} onDragStart={e => e.preventDefault()}
+        onWheel={e => { if (e.deltaX || e.shiftKey) slide.current = null; }}
+        onDragStart={e => e.preventDefault()}
         onClickCapture={e => { if (dragged.current) { e.preventDefault(); e.stopPropagation(); dragged.current = false; } }}>
         {Array.from({ length: count + 2 * padding }, (_, slot) => {
           const index = slot - padding;
