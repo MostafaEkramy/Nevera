@@ -28,7 +28,7 @@ export const FeaturedProducts: React.FC = () => {
         <div className="space-y-2.5">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-burgundy-primary/10 dark:bg-burgundy-rose/15 text-burgundy-primary dark:text-burgundy-rose text-[11px] font-bold uppercase tracking-[0.18em]">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Curated Haute Line</span>
+            <span>{t('storefront.collection')}</span>
           </div>
           <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold text-[var(--text-primary)] tracking-tight">
             {t('home.features.premiumProducts.title')}

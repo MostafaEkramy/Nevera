@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { Minus, Plus } from 'lucide-react';
 import { cn } from '@/utils/helpers';
 
@@ -19,6 +20,7 @@ export const QuantitySelector: React.FC<QuantitySelectorProps> = ({
   size = 'md',
   className,
 }) => {
+  const { t } = useTranslation();
   const handleDecrement = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (value > min) {
@@ -33,32 +35,23 @@ export const QuantitySelector: React.FC<QuantitySelectorProps> = ({
     }
   };
 
-  const sizeClasses = {
-    sm: 'h-8 text-xs',
-    md: 'h-10 text-sm',
-  };
-
-  const btnClasses = {
-    sm: 'w-7 h-7',
-    md: 'w-9 h-9',
-  };
-
   return (
     <div
       className={cn(
         'inline-flex items-center rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-0.5',
-        sizeClasses[size],
+        size === 'sm' ? 'text-xs' : 'text-sm',
         className
       )}
       onClick={(e) => e.stopPropagation()}
     >
       <button
         type="button"
+        aria-label={t('storefront.decrease')}
         onClick={handleDecrement}
         disabled={value <= min}
         className={cn(
           'flex items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-burgundy-primary/10 hover:text-burgundy-primary disabled:opacity-30 disabled:pointer-events-none transition-colors',
-          btnClasses[size]
+          'size-11'
         )}
       >
         <Minus className="w-3.5 h-3.5" />
@@ -70,11 +63,12 @@ export const QuantitySelector: React.FC<QuantitySelectorProps> = ({
 
       <button
         type="button"
+        aria-label={t('storefront.increase')}
         onClick={handleIncrement}
         disabled={value >= max}
         className={cn(
           'flex items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-burgundy-primary/10 hover:text-burgundy-primary disabled:opacity-30 disabled:pointer-events-none transition-colors',
-          btnClasses[size]
+          'size-11'
         )}
       >
         <Plus className="w-3.5 h-3.5" />

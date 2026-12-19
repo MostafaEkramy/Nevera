@@ -6,7 +6,6 @@ import { useAuth } from '@/contexts/AuthContext';
 import { validateEmail } from '@/utils/helpers';
 import Input from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
-import logoImg from '@/assets/logo.jpg';
 import toast from 'react-hot-toast';
 
 export const ForgotPasswordPage: React.FC = () => {
@@ -48,7 +47,7 @@ export const ForgotPasswordPage: React.FC = () => {
       <div className="w-full max-w-md rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 sm:p-10 shadow-xl flex flex-col gap-6 text-start animate-scale-in">
         <div className="text-center flex flex-col items-center">
           <div className="w-14 h-14 rounded-full overflow-hidden border-2 border-burgundy-primary p-0.5 bg-cream shadow-md mb-2">
-            <img src={logoImg} alt="NEVERA Logo" className="w-full h-full object-cover rounded-full" />
+            <img src="/nevera-icon.webp" width={160} height={160} alt="NEVERA" className="w-full h-full object-cover rounded-full" />
           </div>
           <h2 className="font-serif text-2xl font-bold text-[var(--text-primary)]">
             {t('auth.forgotPassword.title')}
@@ -83,7 +82,7 @@ export const ForgotPasswordPage: React.FC = () => {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               error={error}
-              placeholder="name@example.com"
+              placeholder={t('auth.login.email')}
               required
             />
 

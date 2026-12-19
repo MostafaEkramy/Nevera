@@ -1,6 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { MapPin, Mail } from 'lucide-react';
+import { MapPin, Mail, Clock } from 'lucide-react';
 import { InstagramIcon, FacebookIcon, TikTokIcon, WhatsAppIcon } from '@/components/ui/SocialIcons';
 import { CONTACT_CONFIG } from '@/utils/constants';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -48,6 +48,16 @@ export const ContactInfo: React.FC = () => {
           <p className="text-base font-semibold text-[var(--text-primary)]">
             {isRTL ? CONTACT_CONFIG.addressAr : CONTACT_CONFIG.addressEn}
           </p>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-4 rounded-3xl border bg-[var(--bg-surface)] p-5 sm:p-6">
+        <div className="grid size-14 shrink-0 place-items-center rounded-xl bg-burgundy-primary/10 text-burgundy-primary">
+          <Clock className="size-5" />
+        </div>
+        <div>
+          <h3 className="mb-1 text-sm font-medium text-[var(--text-muted)]">{t('contact.info.hours')}</h3>
+          <p className="font-semibold">{isRTL ? CONTACT_CONFIG.workingHoursAr : CONTACT_CONFIG.workingHoursEn}</p>
         </div>
       </div>
 

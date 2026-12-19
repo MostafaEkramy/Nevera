@@ -132,20 +132,24 @@ export const ProductFilters: React.FC<ProductFiltersProps> = ({
           {t('store.priceRange')}
         </h4>
         <div className="grid grid-cols-2 gap-2">
-          <input
-            type="number"
-            placeholder={t('store.minPrice')}
-            value={minPrice}
-            onChange={(e) => onMinPriceChange(e.target.value === '' ? '' : Number(e.target.value))}
-            className="w-full h-9 px-2.5 text-xs rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
-          />
-          <input
-            type="number"
-            placeholder={t('store.maxPrice')}
-            value={maxPrice}
-            onChange={(e) => onMaxPriceChange(e.target.value === '' ? '' : Number(e.target.value))}
-            className="w-full h-9 px-2.5 text-xs rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
-          />
+          <label className="flex min-w-0 flex-col gap-1.5 text-xs font-semibold text-[var(--text-secondary)]">
+            {t('store.minPrice')}
+            <input
+              type="number"
+              value={minPrice}
+              onChange={(e) => onMinPriceChange(e.target.value === '' ? '' : Number(e.target.value))}
+              className="w-full h-11 px-2.5 text-xs rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+            />
+          </label>
+          <label className="flex min-w-0 flex-col gap-1.5 text-xs font-semibold text-[var(--text-secondary)]">
+            {t('store.maxPrice')}
+            <input
+              type="number"
+              value={maxPrice}
+              onChange={(e) => onMaxPriceChange(e.target.value === '' ? '' : Number(e.target.value))}
+              className="w-full h-11 px-2.5 text-xs rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+            />
+          </label>
         </div>
       </div>
     </div>

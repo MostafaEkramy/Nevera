@@ -5,7 +5,6 @@ import { ArrowRight, ShieldCheck, Sparkles } from 'lucide-react';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useCart } from '@/contexts/CartContext';
 import { formatPrice } from '@/utils/helpers';
-import Button from '@/components/ui/Button';
 
 export interface CartSummaryProps {
   showCheckoutButton?: boolean;
@@ -37,7 +36,7 @@ export const CartSummary: React.FC<CartSummaryProps> = ({ showCheckoutButton = t
           </span>
         </div>
 
-        <div className="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between text-base font-bold text-[var(--text-primary)]">
+        <div aria-live="polite" aria-atomic="true" className="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between text-base font-bold text-[var(--text-primary)]">
           <span>{t('cart.total')}</span>
           <span className="text-xl text-burgundy-primary dark:text-cream">
             {formatPrice(subtotal, language)}
@@ -46,10 +45,9 @@ export const CartSummary: React.FC<CartSummaryProps> = ({ showCheckoutButton = t
       </div>
 
       {showCheckoutButton && (
-        <Link to="/checkout" className="w-full">
-          <Button fullWidth size="lg" icon={ArrowRight} iconPosition="end">
-            {t('cart.proceedToCheckout')}
-          </Button>
+        <Link to="/checkout" className="inline-flex w-full min-h-12 items-center justify-center gap-2 rounded-xl bg-burgundy-primary px-4 py-3 font-semibold text-white hover:bg-burgundy-wine">
+          {t('cart.proceedToCheckout')}
+          <ArrowRight className="size-5 rtl-flip" aria-hidden="true" />
         </Link>
       )}
 

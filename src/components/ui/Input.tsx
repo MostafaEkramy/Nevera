@@ -1,4 +1,6 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
+import { Eye, EyeOff } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/utils/helpers';
 
@@ -26,6 +28,9 @@ export const Input = React.forwardRef<HTMLInputElement & HTMLTextAreaElement, In
     },
     ref
   ) => {
+    const { t } = useTranslation();
+    const [revealed, setRevealed] = React.useState(false);
+    const isPassword = props.type === 'password' && !multiline;
     const inputId = id || (label ? label.toLowerCase().replace(/\s+/g, '-') : undefined);
 
     const baseInputStyles =
@@ -70,13 +75,22 @@ export const Input = React.forwardRef<HTMLInputElement & HTMLTextAreaElement, In
                 'h-11 px-3.5',
                 Icon && iconPosition === 'start' && 'ps-10',
                 Icon && iconPosition === 'end' && 'pe-10',
+                isPassword && 'pe-12',
                 error && 'border-rose-500 focus:ring-rose-400 focus:border-rose-500',
                 className
               )}
               {...props}
+              type={isPassword && revealed ? 'text' : props.type}
             />
           )}
-          {Icon && iconPosition === 'end' && (
+          {isPassword && (
+            <button type="button" aria-label={t(revealed ? 'storefront.hide' : 'storefront.show')}
+              aria-controls={inputId} disabled={props.disabled} onClick={() => setRevealed(value => !value)}
+              className="absolute end-0 grid size-11 place-items-center rounded-xl text-burgundy-primary focus-visible:outline-2">
+              {revealed ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+            </button>
+          )}
+          {Icon && !isPassword && iconPosition === 'end' && (
             <div className="absolute inset-y-0 end-0 pe-3.5 flex items-center pointer-events-none text-[var(--text-muted)]">
               <Icon className="w-4 h-4" />
             </div>

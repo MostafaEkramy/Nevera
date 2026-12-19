@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowRight, Video } from 'lucide-react';
+import { ArrowRight, PhoneCall } from 'lucide-react';
 import Button from '@/components/ui/Button';
 
 export const CTASection: React.FC = () => {
@@ -39,7 +39,7 @@ export const CTASection: React.FC = () => {
               <Button
                 size="lg"
                 variant="outline"
-                icon={Video}
+                icon={PhoneCall}
                 fullWidth
                 className="rounded-2xl border-white/35 text-cream hover:bg-white/10 font-semibold px-7"
               >

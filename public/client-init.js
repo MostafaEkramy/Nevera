@@ -5,7 +5,10 @@
     root.style.colorScheme = 'light';
     localStorage.setItem('nevera-theme', 'light');
 
+    var requested = new URLSearchParams(location.search).get('lang');
     var storedLang =
+      (requested === 'en' || requested === 'ar' ? requested : null) ||
+      localStorage.getItem('nevera-lang') ||
       localStorage.getItem('i18nextLng') ||
       localStorage.getItem('nevera-language') ||
       localStorage.getItem('nevera_language') ||
@@ -20,7 +23,7 @@
 
     root.lang = isRtl ? 'ar' : 'en';
     root.dir = isRtl ? 'rtl' : 'ltr';
-  } catch (_err) {
+  } catch {
     // Ignore storage access errors in restricted environments.
   }
 })();

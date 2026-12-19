@@ -16,10 +16,7 @@ export default defineConfig({
       output: {
         codeSplitting: {
           groups: [
-            {
-              name: 'firebase-vendor',
-              test: /node_modules[\\/](firebase|@firebase)[\\/]/,
-            },
+            // Let dynamic imports (including admin-only Storage) stay out of the entry chunk.
             {
               name: 'react-vendor',
               test: /node_modules[\\/](react|react-dom|react-router-dom)[\\/]/,

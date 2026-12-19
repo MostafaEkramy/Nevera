@@ -25,8 +25,7 @@ export const CheckoutPage: React.FC = () => {
     if (!user) {
       submittingRef.current = false;
       setLoading(false);
-      toast.error('Please sign in to place your order', { id: 'signin-order-error' });
-      navigate('/login');
+      navigate('/login', { state: { from: { pathname: '/checkout' } }, replace: true });
       return;
     }
 
@@ -60,7 +59,7 @@ export const CheckoutPage: React.FC = () => {
           {t('checkout.title')}
         </h1>
         <p className="text-xs text-[var(--text-muted)] mt-1">
-          Complete your delivery details to dispatch your order
+          {t('shopDetail.delivery')}
         </p>
       </div>
 

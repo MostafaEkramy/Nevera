@@ -38,7 +38,6 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
       <EmptyState
         icon={PackageSearch}
         title={t('store.noResults')}
-        description={t('store.noResults')}
       />
     );
   }

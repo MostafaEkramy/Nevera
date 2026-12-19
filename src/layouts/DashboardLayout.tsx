@@ -17,13 +17,12 @@ import {
   Warehouse,
   MessageSquare,
   Stethoscope,
-  Video,
+  PhoneCall,
   History,
   UserCircle,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
-import logoImg from '@/assets/logo.jpg';
 import { cn } from '@/utils/helpers';
 
 export const DashboardLayout: React.FC = () => {
@@ -51,7 +50,7 @@ export const DashboardLayout: React.FC = () => {
 
   const pharmacistNavItems = [
     { label: t('pharmacist.sidebar.dashboard'), path: '/pharmacist', icon: LayoutDashboard },
-    { label: t('pharmacist.sidebar.consultationRoom'), path: '/pharmacist/consultation', icon: Video },
+    { label: t('pharmacist.sidebar.consultationRoom'), path: '/pharmacist/consultation', icon: PhoneCall },
     { label: t('pharmacist.sidebar.history'), path: '/pharmacist/history', icon: History },
     { label: t('pharmacist.sidebar.profile'), path: '/pharmacist/profile', icon: UserCircle },
   ];
@@ -88,7 +87,7 @@ export const DashboardLayout: React.FC = () => {
         <div className="p-5 border-b border-[var(--border-subtle)] flex items-center justify-between">
           <Link to="/" className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-full overflow-hidden border border-burgundy-primary bg-cream">
-              <img src={logoImg} alt="NEVERA Logo" className="w-full h-full object-cover" />
+              <img src="/nevera-icon.webp" width={160} height={160} alt="" className="w-full h-full object-cover" />
             </div>
             <div className="flex flex-col text-start">
               <span className="font-serif text-lg font-bold tracking-wider text-gradient-burgundy">

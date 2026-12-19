@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import {
-  Video,
+  PhoneCall,
   Calendar,
   Star,
   AlertCircle,
@@ -223,7 +223,7 @@ export const PharmacistDashboard: React.FC = () => {
         <StatsCard
           label={t('pharmacist.dashboard.totalConsultations')}
           value={consultations?.length ?? '—'}
-          icon={Video}
+          icon={PhoneCall}
           color="emerald"
         />
         <StatsCard
@@ -243,7 +243,7 @@ export const PharmacistDashboard: React.FC = () => {
         </p>
       )}
 
-      <Button onClick={() => navigate('/pharmacist/consultation')} icon={Video} className="w-fit">
+      <Button onClick={() => navigate('/pharmacist/consultation')} icon={PhoneCall} className="w-fit">
         {t('pharmacist.sidebar.consultationRoom')}
       </Button>
     </div>

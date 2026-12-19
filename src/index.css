@@ -174,9 +174,32 @@ body {
   -webkit-text-fill-color: transparent;
 }
 
+/* Arabic letters join naturally without Latin display tracking. */
+html[dir="rtl"] {
+  --font-sans: 'Cairo', sans-serif;
+  --font-serif: 'Cairo', sans-serif;
+}
+html[dir="rtl"] :is(h1, h2, h3) {
+  font-family: 'Cairo', sans-serif;
+  line-height: 1.45;
+}
+html[dir="rtl"] :where(*) {
+  letter-spacing: 0;
+}
+
 /* RTL Helpers */
 [dir="rtl"] .rtl-flip {
   transform: scaleX(-1);
+}
+
+.site-header :is(a, button) {
+  min-inline-size: 44px;
+  min-block-size: 44px;
+}
+
+.site-header :is(a, button):focus-visible {
+  outline: 3px solid var(--border-accent);
+  outline-offset: 3px;
 }
 
 /* Scrollbar Utility */

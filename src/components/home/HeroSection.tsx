@@ -1,9 +1,8 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Sparkles, ArrowRight, Video } from 'lucide-react';
+import { Sparkles, ArrowRight, PhoneCall } from 'lucide-react';
 import Button from '@/components/ui/Button';
-import logoImg from '@/assets/logo.jpg';
 
 export const HeroSection: React.FC = () => {
   const { t } = useTranslation();
@@ -21,7 +20,7 @@ export const HeroSection: React.FC = () => {
           <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[var(--bg-surface)]/90 dark:bg-burgundy-deep/70 border border-burgundy-primary/25 dark:border-burgundy-rose/30 shadow-sm backdrop-blur-md mb-6">
             <Sparkles className="w-3.5 h-3.5 text-burgundy-primary dark:text-burgundy-rose shrink-0" />
             <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-burgundy-primary dark:text-blush">
-              NEVERA • Clinical Haute Beauty
+              {t('shopUI.hero')}
             </span>
           </div>
 
@@ -53,7 +52,7 @@ export const HeroSection: React.FC = () => {
               <Button
                 size="lg"
                 variant="outline"
-                icon={Video}
+                icon={PhoneCall}
                 fullWidth
                 className="px-8 py-3.5 rounded-2xl font-semibold bg-[var(--bg-surface)]/70 dark:bg-burgundy-deep/40 backdrop-blur-md border-burgundy-primary/30 hover:border-burgundy-primary"
               >
@@ -65,16 +64,16 @@ export const HeroSection: React.FC = () => {
           {/* Modern Trust Strip */}
           <div className="grid grid-cols-3 gap-4 sm:gap-8 mt-12 pt-8 border-t border-[var(--border-subtle)] w-full max-w-xl">
             <div className="flex flex-col items-center lg:items-start gap-1">
-              <span className="font-serif font-bold text-xl sm:text-2xl text-burgundy-primary dark:text-cream">100%</span>
-              <span className="text-[11px] sm:text-xs text-[var(--text-muted)]">Licensed Pharmacists</span>
+              <span className="font-serif font-bold text-xl sm:text-2xl text-burgundy-primary dark:text-cream">{t('shopUI.percent')}</span>
+              <span className="text-[11px] sm:text-xs text-[var(--text-muted)]">{t('shopUI.licensed')}</span>
             </div>
             <div className="flex flex-col items-center lg:items-start gap-1 border-s border-[var(--border-subtle)] ps-4 sm:ps-8">
-              <span className="font-serif font-bold text-xl sm:text-2xl text-burgundy-primary dark:text-cream">Authentic</span>
-              <span className="text-[11px] sm:text-xs text-[var(--text-muted)]">Curated Formulations</span>
+              <span className="font-serif font-bold text-xl sm:text-2xl text-burgundy-primary dark:text-cream">{t('shopUI.authentic')}</span>
+              <span className="text-[11px] sm:text-xs text-[var(--text-muted)]">{t('shopUI.formulas')}</span>
             </div>
             <div className="flex flex-col items-center lg:items-start gap-1 border-s border-[var(--border-subtle)] ps-4 sm:ps-8">
-              <span className="font-serif font-bold text-xl sm:text-2xl text-burgundy-primary dark:text-cream">Bilingual</span>
-              <span className="text-[11px] sm:text-xs text-[var(--text-muted)]">English &amp; العربية</span>
+              <span className="font-serif font-bold text-xl sm:text-2xl text-burgundy-primary dark:text-cream">{t('shopUI.bilingual')}</span>
+              <span className="text-[11px] sm:text-xs text-[var(--text-muted)]">{t('shopUI.languages')}</span>
             </div>
           </div>
         </div>
@@ -88,8 +87,7 @@ export const HeroSection: React.FC = () => {
             <div className="relative rounded-[2.5rem] p-2 bg-gradient-to-br from-burgundy-deep via-burgundy-primary to-gold-accent/80 shadow-2xl">
               <div className="rounded-[2.05rem] overflow-hidden bg-[#FDEAF4] aspect-square ring-1 ring-white/40">
                 <img
-                  src={logoImg}
-                  alt="NEVERA Cosmetics Logo"
+                  src="/nevera.webp" width={800} height={800} fetchPriority="high" alt="NEVERA"
                   className="w-full h-full object-cover"
                 />
               </div>

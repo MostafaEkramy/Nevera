@@ -17,7 +17,7 @@ export const SkincareContent: React.FC = () => {
         <div className="lg:col-span-4 lg:sticky lg:top-28 space-y-4">
           <span className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.22em] text-burgundy-muted dark:text-burgundy-rose">
             <span className="h-px w-8 bg-burgundy-rose" />
-            Clinical Insights
+            {t('storefront.clinical')}
           </span>
           <h2 className="font-serif text-4xl sm:text-5xl font-bold text-[var(--text-primary)] tracking-tight leading-[1.05]">
             {t('home.skincareContent.title')}
