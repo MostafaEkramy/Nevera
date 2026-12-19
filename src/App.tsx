@@ -1,5 +1,5 @@
 import React, { Suspense, lazy } from 'react';
-import { Routes, Route } from 'react-router-dom';
+import { Navigate, Routes, Route } from 'react-router-dom';
 import MainLayout from '@/layouts/MainLayout';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
@@ -29,7 +29,6 @@ import ProfilePage from '@/pages/ProfilePage';
 const PharmacistDashboard = lazy(() => import('@/pages/pharmacist/PharmacistDashboard'));
 const ConsultationRoom = lazy(() => import('@/pages/pharmacist/ConsultationRoom'));
 const PharmacistConsultationHistory = lazy(() => import('@/pages/pharmacist/ConsultationHistory'));
-const SkincareRoutineBuilder = lazy(() => import('@/pages/pharmacist/SkincareRoutineBuilder'));
 const PharmacistProfile = lazy(() => import('@/pages/pharmacist/PharmacistProfile'));
 const ConsultationPage = lazy(() => import('@/pages/ConsultationPage'));
 
@@ -113,7 +112,7 @@ export const App: React.FC = () => {
           <Route index element={<PharmacistDashboard />} />
           <Route path="consultation" element={<ConsultationRoom />} />
           <Route path="history" element={<PharmacistConsultationHistory />} />
-          <Route path="routines" element={<SkincareRoutineBuilder />} />
+          <Route path="routines" element={<Navigate to="/pharmacist" replace />} />
           <Route path="profile" element={<PharmacistProfile />} />
         </Route>
 

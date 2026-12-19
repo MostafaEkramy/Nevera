@@ -293,8 +293,22 @@ service cloud.firestore {
         request.resource.data.createdAt is timestamp &&
         request.resource.data.updatedAt is timestamp;
 
+      // Only the patient can add a score, once, to their own completed consultation.
+      // This also applies when an administrator participates as the patient.
+      allow update: if isOwner(resource.data.customerId) &&
+        resource.data.status == 'ended' &&
+        resource.data.pharmacistId is string &&
+        resource.data.pharmacistId.size() > 0 &&
+        resource.data.pharmacistId != request.auth.uid &&
+        !resource.data.keys().hasAny(['patientRating']) &&
+        request.resource.data.patientRating is int &&
+        request.resource.data.patientRating >= 1 &&
+        request.resource.data.patientRating <= 5 &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['patientRating']);
+
       // Field-restricted updates per role and call lifecycle
-      allow update: if isAdmin() || (
+      allow update: if (isAdmin() &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['patientRating'])) || (
         isAuthenticated() && (
           // Customers may cancel their own request or end their own active call.
           (resource.data.customerId == request.auth.uid && (
@@ -326,6 +340,7 @@ service cloud.firestore {
            resource.data.pharmacistId == request.auth.uid &&
            resource.data.status == 'ringing' &&
            request.resource.data.status == 'inCall' &&
+           request.resource.data.pharmacistId == request.auth.uid &&
            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'startedAt', 'pharmacistId', 'pharmacistName', 'updatedAt'])) ||
           (isApprovedPharmacist() &&
            resource.data.pharmacistId == request.auth.uid &&

@@ -13,6 +13,8 @@ import { requestConsultation } from '@/services/consultations';
 import type { Consultation } from '@/types';
 import Button from '@/components/ui/Button';
 import ConsultationQueue from '@/components/consultation/ConsultationQueue';
+import RatingDialog from '@/components/consultation/RatingDialog';
+import { canRateConsultation } from '@/utils/consultationRating';
 import toast from 'react-hot-toast';
 
 const AudioCallInterface = React.lazy(() => import('@/components/consultation/AudioCallInterface'));
@@ -24,6 +26,7 @@ export const ConsultationPage: React.FC = () => {
 
   const [activeConsultationId, setActiveConsultationId] = useState<string | null>(null);
   const [activeConsultation, setActiveConsultation] = useState<Consultation | null>(null);
+  const [ratingSession, setRatingSession] = useState<Pick<Consultation, 'id' | 'customerId' | 'pharmacistName'> | null>(null);
   const [inQueue, setInQueue] = useState<boolean>(false);
   const [inCall, setInCall] = useState<boolean>(false);
   const [requesting, setRequesting] = useState<boolean>(false);
@@ -82,11 +85,19 @@ export const ConsultationPage: React.FC = () => {
     setActiveConsultationId(null);
   };
 
-  const handleCallEnded = () => {
+  const handleCallEnded = (status: 'ended' | 'cancelled' | 'error') => {
     setInCall(false);
     setActiveConsultationId(null);
     setActiveConsultation(null);
-    toast.success(t('toast.consultationEnded'));
+    if (status === 'error') {
+      toast.error(t('common.errorMessage'));
+    } else if (status === 'ended' && activeConsultation && user &&
+      canRateConsultation({ ...activeConsultation, status }, user.uid)) {
+      const { id, customerId, pharmacistName } = activeConsultation;
+      setRatingSession({ id, customerId, pharmacistName });
+    } else {
+      toast.success(t('toast.consultationEnded'));
+    }
   };
 
   return (
@@ -240,7 +251,10 @@ export const ConsultationPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Queue Modal Overlay */}
+      {ratingSession && ratingSession.customerId === user?.uid && (
+        <RatingDialog key={ratingSession.id} sessionId={ratingSession.id} pharmacistName={ratingSession.pharmacistName}
+          onClose={() => setRatingSession(null)} />
+      )}
       {inQueue && activeConsultationId && (
         <ConsultationQueue
           consultationId={activeConsultationId}

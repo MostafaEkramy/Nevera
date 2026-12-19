@@ -4,8 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   Video,
   Calendar,
-  Sparkles,
-  ClipboardList,
+  Star,
   AlertCircle,
   Phone,
   PhoneOff,
@@ -19,9 +18,10 @@ import {
   subscribeToWaitingQueue,
   acceptConsultation,
   rejectConsultation,
-  getConsultationHistory,
 } from '@/services/consultations';
 import type { PharmacistAvailability, Consultation } from '@/types';
+import PendingReports from '@/components/pharmacist/PendingReports';
+import { summarizeRatings } from '@/utils/consultationRating';
 import StatsCard from '@/components/admin/StatsCard';
 import Button from '@/components/ui/Button';
 import toast from 'react-hot-toast';
@@ -37,7 +37,8 @@ export const PharmacistDashboard: React.FC = () => {
   const [isOnline, setIsOnline] = useState(false);
   const [ringingCall, setRingingCall] = useState<Consultation | null>(null);
   const [waitingQueue, setWaitingQueue] = useState<Consultation[]>([]);
-  const [consultations, setConsultations] = useState<Consultation[]>([]);
+  const [consultations, setConsultations] = useState<Consultation[] | null>();
+  const [today, setToday] = useState(() => new Date().toDateString());
 
   useEffect(() => {
     if (!user) return;
@@ -53,11 +54,11 @@ export const PharmacistDashboard: React.FC = () => {
     const unsubscribePresence = subscribeToPharmacistPresence(user.uid, setIsOnline);
 
     // Listen to ringing call for this pharmacist AND waiting queue
-    const unsubIncoming = subscribeToPharmacistIncoming(user.uid, setRingingCall);
+    const unsubIncoming = subscribeToPharmacistIncoming(user.uid, setRingingCall, sessions => {
+      setToday(new Date().toDateString());
+      setConsultations(sessions);
+    });
     const unsubWaiting = subscribeToWaitingQueue(setWaitingQueue);
-
-    // Fetch history
-    getConsultationHistory(user.uid, 'pharmacist').then(setConsultations);
 
     return () => {
       unsubscribeProfile();
@@ -89,10 +90,11 @@ export const PharmacistDashboard: React.FC = () => {
     }
   };
 
-  const todayCount = consultations.filter((c) => {
-    const today = new Date().toDateString();
-    return new Date(c.startedAt).toDateString() === today;
-  }).length;
+  const todayCount = consultations?.filter(c => new Date(c.startedAt).toDateString() === today).length;
+  const rating = summarizeRatings(consultations ?? [], user?.uid ?? '');
+  const ratingInfo = rating.count
+    ? t('pharmacist.dashboard.ratingCount', { total: rating.count })
+    : t('pharmacist.dashboard.noRatings');
 
   const liveCalls = [
     ...(ringingCall ? [ringingCall] : []),
@@ -214,63 +216,36 @@ export const PharmacistDashboard: React.FC = () => {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
         <StatsCard
           label={t('pharmacist.dashboard.todayConsultations')}
-          value={todayCount}
+          value={todayCount ?? '—'}
           icon={Calendar}
           color="burgundy"
         />
         <StatsCard
           label={t('pharmacist.dashboard.totalConsultations')}
-          value={consultations.length}
+          value={consultations?.length ?? '—'}
           icon={Video}
           color="emerald"
         />
         <StatsCard
           label={t('pharmacist.dashboard.averageRating')}
-          value="4.9 / 5"
-          icon={Sparkles}
+          value={rating.average === null ? '—' : '\u2066' + rating.average.toFixed(1) + ' / 5\u2069'}
+          sublabel={consultations ? ratingInfo : undefined}
+          icon={Star}
           color="amber"
         />
       </div>
 
-      {/* Quick Launch Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-sm flex flex-col justify-between gap-4">
-          <div>
-            <h3 className="font-serif text-lg font-bold text-[var(--text-primary)] mb-1">
-              {t('pharmacist.sidebar.consultationRoom')}
-            </h3>
-            <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-              Open the WebRTC video/audio consultation interface to manage live patient cases with your 3D avatar.
-            </p>
-          </div>
-          <Button
-            onClick={() => navigate('/pharmacist/consultation')}
-            icon={Video}
-            className="w-fit"
-          >
-            Launch Room
-          </Button>
-        </div>
+      {consultations ? (
+        <PendingReports key={user?.uid} sessions={consultations.filter(session => session.pharmacistId === user?.uid)} />
+      ) : (
+        <p role="status" className="text-sm text-[var(--text-secondary)]">
+          {t(consultations === null ? 'pharmacist.reports.loadError' : 'common.loading')}
+        </p>
+      )}
 
-        <div className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-sm flex flex-col justify-between gap-4">
-          <div>
-            <h3 className="font-serif text-lg font-bold text-[var(--text-primary)] mb-1">
-              {t('pharmacist.sidebar.routines')}
-            </h3>
-            <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-              Assemble personalized morning and evening product regimens and assign them directly to customer accounts.
-            </p>
-          </div>
-          <Button
-            variant="outline"
-            onClick={() => navigate('/pharmacist/routines')}
-            icon={ClipboardList}
-            className="w-fit"
-          >
-            Build Routine
-          </Button>
-        </div>
-      </div>
+      <Button onClick={() => navigate('/pharmacist/consultation')} icon={Video} className="w-fit">
+        {t('pharmacist.sidebar.consultationRoom')}
+      </Button>
     </div>
   );
 };

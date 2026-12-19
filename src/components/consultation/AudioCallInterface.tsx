@@ -13,7 +13,7 @@ import type { Consultation } from '@/types';
 export interface AudioCallInterfaceProps {
   consultation: Consultation;
   role: 'caller' | 'callee';
-  onCallEnded: () => void;
+  onCallEnded: (status: 'ended' | 'cancelled' | 'error') => void;
   avatarModel?: PharmacistModel;
   onAvatarModelChange?: (model: PharmacistModel) => void;
 }
@@ -73,7 +73,7 @@ export const AudioCallInterface: React.FC<AudioCallInterfaceProps> = ({
             console.warn('Could not restore pharmacist availability after the customer ended the call:', error);
           });
         }
-        onCallEndedRef.current();
+        onCallEndedRef.current(updated.status);
       }
     });
     return () => unsubscribe();
@@ -94,8 +94,10 @@ export const AudioCallInterface: React.FC<AudioCallInterfaceProps> = ({
       await endConsultation(consultation.id, callDuration);
     } catch (e) {
       console.warn('Error ending consultation:', e);
+      onCallEndedRef.current('error');
+      return;
     }
-    onCallEndedRef.current();
+    onCallEndedRef.current('ended');
   };
 
   const displayName =
