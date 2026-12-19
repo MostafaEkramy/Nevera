@@ -21,6 +21,19 @@ import { app, db } from './firebase';
 import { decodeVerificationFile, validateVerificationSignature, VERIFICATION_CONTENT_TYPES, VERIFICATION_MAX_BYTES, VERIFICATION_MAX_PARTS, VERIFICATION_PART_CHARS } from '@/utils/verificationCodec';
 import type { User, UserRole, PharmacistProfile, Category, Brand, Order, Doctor, DoctorAppointment, PharmacistVerificationKind, VerificationFileDescriptor } from '@/types';
 
+const PRIMARY_ADMIN_EMAIL = 'nevera@gmail.com';
+
+// Disabling the primary admin locks everyone out of the admin panel, because a
+// disabled profile is rejected before roles are checked. Refuse that change.
+async function assertNotPrimaryAdminLockout(uid: string, disabled: boolean): Promise<void> {
+  if (!disabled) return;
+  const snap = await getDoc(doc(db, 'users', uid));
+  const email = snap.exists() ? String(snap.data().email || '').toLowerCase().trim() : '';
+  if (email === PRIMARY_ADMIN_EMAIL) {
+    throw new Error('The primary admin account cannot be disabled.');
+  }
+}
+
 export interface AdminDashboardStats {
   totalCustomers: number;
   totalPharmacists: number;
@@ -86,6 +99,7 @@ export async function getAdminUsers(roleFilter?: string): Promise<User[]> {
 }
 
 export async function updateUserDisabledStatus(uid: string, disabled: boolean): Promise<void> {
+  await assertNotPrimaryAdminLockout(uid, disabled);
   await updateDoc(doc(db, 'users', uid), {
     disabled,
     updatedAt: serverTimestamp(),
@@ -101,6 +115,7 @@ export async function updateAdminUser(
     disabled: boolean;
   }
 ): Promise<void> {
+  await assertNotPrimaryAdminLockout(uid, data.disabled);
   await runTransaction(db, async transaction => {
     const profile = doc(db, 'pharmacistProfiles', uid);
     const current = data.role === 'pharmacist' ? await transaction.get(profile) : undefined;
