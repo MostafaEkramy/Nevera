@@ -148,9 +148,10 @@ export async function deleteAdminUser(uid: string): Promise<void> {
         count++;
       }
     }
-    // Keep the parent and profiles until cleanup succeeds so a failed deletion can be retried.
-    batch.delete(verificationRef);
   }
+  // Legacy manifests also contain a private address and verification metadata.
+  // Keep the parent and profiles until chunk cleanup succeeds so it can be retried.
+  if (verification.exists()) batch.delete(verificationRef);
   batch.delete(doc(db, 'customerProfiles', uid));
   batch.delete(doc(db, 'pharmacistProfiles', uid));
   batch.delete(doc(db, 'users', uid));
@@ -264,7 +265,7 @@ export async function getPharmacistVerificationDocument(
 
 export async function getDoctorsForAdmin(): Promise<Doctor[]> {
   const snap = await getDocs(collection(db, 'doctors'));
-  return snap.docs.map((entry) => ({ id: entry.id, ...(entry.data() as Omit<Doctor, 'id'>) }));
+  return snap.docs.map((entry) => ({ ...entry.data(), id: entry.id }) as Doctor);
 }
 
 export async function saveDoctor(data: Omit<Doctor, 'id'>, id?: string): Promise<void> {

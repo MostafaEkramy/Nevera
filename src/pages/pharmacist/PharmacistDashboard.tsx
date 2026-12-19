@@ -19,7 +19,7 @@ import {
   subscribeToWaitingQueue,
   acceptConsultation,
   rejectConsultation,
-  getConsultationHistory,
+  subscribeToPharmacistHistory,
 } from '@/services/consultations';
 import type { PharmacistAvailability, Consultation } from '@/types';
 import StatsCard from '@/components/admin/StatsCard';
@@ -56,14 +56,14 @@ export const PharmacistDashboard: React.FC = () => {
     const unsubIncoming = subscribeToPharmacistIncoming(user.uid, setRingingCall);
     const unsubWaiting = subscribeToWaitingQueue(setWaitingQueue);
 
-    // Fetch history
-    getConsultationHistory(user.uid, 'pharmacist').then(setConsultations);
+    const unsubscribeHistory = subscribeToPharmacistHistory(user.uid, setConsultations);
 
     return () => {
       unsubscribeProfile();
       unsubscribePresence();
       unsubIncoming();
       unsubWaiting();
+      unsubscribeHistory();
     };
   }, [user]);
 

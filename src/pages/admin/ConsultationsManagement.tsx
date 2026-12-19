@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, CalendarDays, ChevronRight, CircleCheck, Clock3, FileClock, Search, Stethoscope, UserRound } from 'lucide-react';
+import { ArrowLeft, CalendarDays, ChevronRight, CircleCheck, Clock3, FileClock, Search, Stethoscope, Trash2, UserRound } from 'lucide-react';
+import toast from 'react-hot-toast';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import Input from '@/components/ui/Input';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { subscribeToAdminConsultations, type AdminConsultation as Consultation } from '@/services/consultations';
+import { canDeleteConsultation, deleteConsultation, subscribeToAdminConsultations, type AdminConsultation as Consultation } from '@/services/consultations';
 import { cn, formatDate, formatDuration, getInitials } from '@/utils/helpers';
 
 const filters = {
@@ -47,7 +49,7 @@ function SessionStatus({ session, summary = false }: { session: Consultation; su
   return <Badge variant={variant}>{t(`admin.consultations.status.${session.status}`)}</Badge>;
 }
 
-function SessionRecord({ session }: { session: Consultation }) {
+function SessionRecord({ session, onDelete }: { session: Consultation; onDelete: () => void }) {
   const { t } = useTranslation();
   const { language } = useLanguage();
   const intake = session.customerIntake;
@@ -145,6 +147,15 @@ function SessionRecord({ session }: { session: Consultation }) {
           )}
         </section>
       </div>
+      {canDeleteConsultation(session.status) && (
+        <footer className="flex justify-end border-t px-5 py-3 sm:px-7">
+          <button type="button" onClick={onDelete}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-950/40">
+            <Trash2 aria-hidden="true" className="size-4" />
+            {t('admin.consultations.delete')}
+          </button>
+        </footer>
+      )}
     </article>
   );
 }
@@ -159,6 +170,9 @@ export default function ConsultationsManagement() {
   const [filter, setFilter] = useState<Filter>('all');
   const [selectedId, setSelectedId] = useState('');
   const [mobileDetails, setMobileDetails] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Consultation | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const previousRow = useRef<HTMLButtonElement>(null);
   const back = useRef<HTMLButtonElement>(null);
@@ -189,10 +203,33 @@ export default function ConsultationsManagement() {
     requestAnimationFrame(() => previousRow.current?.focus());
   }
 
+  async function confirmDelete() {
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
+    try {
+      const deleted = await deleteConsultation(deleteTarget);
+      setDeleteTarget(null);
+      if (!deleted) {
+        toast.error(t('admin.consultations.changed'));
+        return;
+      }
+      resetSelection();
+      toast.success(t('admin.consultations.deleted'));
+      requestAnimationFrame(() => {
+        const firstRow = list.current?.querySelector('button');
+        (firstRow ?? heading.current)?.focus();
+      });
+    } catch {
+      toast.error(t('admin.consultations.deleteError'));
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-5 text-start">
       <div className={cn('flex flex-wrap items-center justify-between gap-4', detailOnly && 'max-md:hidden')}>
-        <h1 className="font-serif text-2xl font-bold sm:text-3xl">{t('admin.consultations.title')}</h1>
+        <h1 ref={heading} tabIndex={-1} className="scroll-mt-20 font-serif text-2xl font-bold sm:text-3xl">{t('admin.consultations.title')}</h1>
         <div className="w-full sm:max-w-sm">
           <Input type="search" icon={Search} autoComplete="off" value={search}
             aria-label={t('admin.consultations.search')} placeholder={t('admin.consultations.search')}
@@ -264,10 +301,27 @@ export default function ConsultationsManagement() {
               <ArrowLeft aria-hidden="true" className="rtl-flip size-4" />
               {t('admin.consultations.back')}
             </button>
-            <SessionRecord session={current} />
+            <SessionRecord session={current} onDelete={() => setDeleteTarget(current)} />
           </div>
         </div>
       )}
+      <ConfirmDialog
+        isOpen={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={confirmDelete}
+        loading={deleting}
+        title={t('admin.consultations.deleteTitle')}
+        message={deleteTarget && (
+          <>
+            <span className="mb-2 block font-semibold text-[var(--text-primary)]">
+              <bdi>{patientName(deleteTarget) || t('admin.consultations.patient')}</bdi>
+              {' · '}<bdi dir="ltr">{sessionCode(deleteTarget)}</bdi>
+            </span>
+            {t('admin.consultations.deleteWarning')}
+          </>
+        )}
+        confirmLabel={t('admin.consultations.deleteForever')}
+      />
     </div>
   );
 }

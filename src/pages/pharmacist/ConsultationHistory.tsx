@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/contexts/AuthContext';
-import { getConsultationHistory } from '@/services/consultations';
+import { subscribeToPharmacistHistory } from '@/services/consultations';
 import type { Consultation } from '@/types';
 import ConsultationHistoryComponent from '@/components/consultation/ConsultationHistory';
 
@@ -12,7 +12,7 @@ export const PharmacistConsultationHistory: React.FC = () => {
 
   useEffect(() => {
     if (!user) return;
-    getConsultationHistory(user.uid, 'pharmacist').then(setHistory);
+    return subscribeToPharmacistHistory(user.uid, setHistory);
   }, [user]);
 
   return (

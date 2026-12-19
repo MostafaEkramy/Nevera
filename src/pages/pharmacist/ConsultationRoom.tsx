@@ -106,8 +106,14 @@ export const ConsultationRoom: React.FC = () => {
     getProducts({ pageSize: 20 }).then((res) => setStoreProducts(res.products));
 
     if (resolvedConsultationId) {
-      const unsubscribe = subscribeToConsultation(resolvedConsultationId, (data) => {
-        setActiveConsultation(data);
+      const unsubscribe = subscribeToConsultation(resolvedConsultationId, setActiveConsultation, () => {
+        setActiveConsultation(null);
+        setResolvedConsultationId(undefined);
+        setReportProblem('');
+        setTreatment('');
+        setReferralReason('');
+        setAppointmentAt('');
+        setDoctorId('');
       });
       return () => unsubscribe();
     }

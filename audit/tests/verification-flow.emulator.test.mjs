@@ -1,50 +1,13 @@
-// firebase emulators:exec --only auth,firestore --project demo-nevera-verification "node --test audit/tests/verification-flow.emulator.test.mjs"
+// firebase emulators:exec --config firebase.emulators.json --only auth,firestore --project demo-nevera-verification "node --test audit/tests/verification-flow.emulator.test.mjs"
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { createServer } from 'vite';
+import { appModules, localEndpoint } from './firebase-emulator.mjs';
 import { initializeApp, deleteApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth } from 'firebase/auth';
 import { connectFirestoreEmulator, doc, getDocFromServer, getFirestore, terminate } from 'firebase/firestore';
 
-function localEndpoint(name) {
-  const value = process.env[name] ?? '';
-  if (!/^(127\.0\.0\.1|localhost):\d+$/.test(value)) throw new Error(`Set ${name} to a local emulator.`);
-  return new URL('http://' + value);
-}
-
-// Route only the app's Firebase bootstrap to an emulator-connected SDK instance.
-// Everything above that boundary uses the same modules as the registration and admin screens.
-async function appModules(t, app) {
-  const virtualId = '\0verification-emulator';
-  const server = await createServer({
-    configFile: false, envDir: false, appType: 'custom',
-    resolve: { alias: { '@': fileURLToPath(new URL('../../src', import.meta.url)) } },
-    server: { middlewareMode: true, watch: null, hmr: false, ws: false },
-    optimizeDeps: { noDiscovery: true, include: [] },
-    plugins: [{
-      name: 'verification-emulator', enforce: 'pre',
-      resolveId(id, importer) {
-        if (id === './firebase' && importer?.replaceAll('\\', '/').includes('/src/services/')) return virtualId;
-      },
-      load(id) {
-        if (id === virtualId) return `
-          import { getApp } from 'firebase/app';
-          import { getAuth } from 'firebase/auth';
-          import { getFirestore } from 'firebase/firestore';
-          export const app = getApp(${JSON.stringify(app.name)});
-          export const auth = getAuth(app);
-          export const db = getFirestore(app);
-        `;
-      },
-    }],
-  });
-  t.after(() => server.close());
-  return server;
-}
-
-test('a pharmacist signs up with three PDFs and an administrator downloads all three intact', { timeout: 90000 }, async t => {
+test('pharmacist documents round-trip, then profile deletion clears Firestore and keeps Auth', { timeout: 90000 }, async t => {
   const firestoreHost = localEndpoint('FIRESTORE_EMULATOR_HOST');
   const authHost = localEndpoint('FIREBASE_AUTH_EMULATOR_HOST');
   const config = { projectId: 'demo-nevera-verification', apiKey: 'synthetic-emulator-key' };
@@ -64,7 +27,7 @@ test('a pharmacist signs up with three PDFs and an administrator downloads all t
   const registrationModules = await appModules(t, applicant);
   const adminModules = await appModules(t, admin);
   const { registerUser } = await registrationModules.ssrLoadModule('/src/services/auth.ts');
-  const { getPharmacistVerificationDocument } = await adminModules.ssrLoadModule('/src/services/admin.ts');
+  const { getPharmacistVerificationDocument, deleteAdminUser } = await adminModules.ssrLoadModule('/src/services/admin.ts');
 
   // Incompressible data forces a staging commit before the final profile/manifest write.
   const pdf = content => new File(['%PDF-1.7\n', content, '\n%%EOF\n'], 'fixture.pdf', { type: 'application/pdf' });
@@ -91,5 +54,17 @@ test('a pharmacist signs up with three PDFs and an administrator downloads all t
     assert.equal(output.type, 'application/pdf');
     assert.equal(output.size, input.size);
     assert.equal(await digest(output), await digest(input));
+  }
+  await deleteAdminUser(result.uid);
+  await getAuth(applicant).currentUser.reload();
+  assert.equal(getAuth(applicant).currentUser.uid, result.uid);
+  for (const path of ['users', 'pharmacistProfiles', 'pharmacistVerificationDocuments']) {
+    assert.equal((await getDocFromServer(doc(adminDb, path, result.uid))).exists(), false);
+  }
+  for (const kind of Object.keys(files)) {
+    for (let index = 0; index < manifest.get(kind).partCount; index++) {
+      const chunk = doc(manifest.ref, 'verificationChunks', kind + '-' + index);
+      assert.equal((await getDocFromServer(chunk)).exists(), false);
+    }
   }
 });

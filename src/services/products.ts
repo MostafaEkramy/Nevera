@@ -8,14 +8,13 @@ import {
   deleteDoc,
   query,
   where,
-  limit,
   serverTimestamp,
   type DocumentSnapshot,
 } from 'firebase/firestore';
 import { db } from './firebase';
 import type { Product, Category, Brand } from '@/types';
 
-// Curated initial catalog of luxury cosmetics to populate Firestore on first load
+// Sample data only. Empty Firestore collections can be intentional after admin deletion.
 export const INITIAL_CATEGORIES: Omit<Category, 'id'>[] = [
   {
     name: 'Skincare',
@@ -276,41 +275,6 @@ export const INITIAL_PRODUCTS: Omit<Product, 'id'>[] = [
   },
 ];
 
-// Helper to seed initial categories & brands only if Firestore collections are empty.
-// Products are managed exclusively in Firestore via the Admin Panel.
-export async function seedInitialStoreIfEmpty(): Promise<void> {
-  try {
-    const [catsSnap, brandsSnap] = await Promise.all([
-      getDocs(query(collection(db, 'categories'), limit(1))),
-      getDocs(query(collection(db, 'brands'), limit(1))),
-    ]);
-
-    if (catsSnap.empty) {
-      for (let i = 0; i < INITIAL_CATEGORIES.length; i++) {
-        const cat = INITIAL_CATEGORIES[i];
-        const catId = `cat_${i + 1}`;
-        await setDoc(doc(db, 'categories', catId), {
-          ...cat,
-          id: catId,
-        });
-      }
-    }
-
-    if (brandsSnap.empty) {
-      for (let i = 0; i < INITIAL_BRANDS.length; i++) {
-        const br = INITIAL_BRANDS[i];
-        const brandId = `brand_${i + 1}`;
-        await setDoc(doc(db, 'brands', brandId), {
-          ...br,
-          id: brandId,
-        });
-      }
-    }
-  } catch (err) {
-    console.warn('Seeding check encountered error (rules or offline):', err);
-  }
-}
-
 export interface GetProductsOptions {
   categoryId?: string;
   brandId?: string;
@@ -327,10 +291,7 @@ export async function readActiveProducts(): Promise<Product[]> {
   const q = query(collection(db, 'products'), where('active', '==', true));
   const snap = await getDocs(q);
 
-  return snap.docs.map((d) => ({
-    id: d.id,
-    ...(d.data() as Omit<Product, 'id'>),
-  }));
+  return snap.docs.map((d) => ({ ...d.data(), id: d.id }) as Product);
 }
 
 // Reuse the current snapshot when filtering. Search must not download all images again.
@@ -408,7 +369,7 @@ export async function readStoreProduct(id: string): Promise<Product | null> {
   const docRef = doc(db, 'products', id);
   const snap = await getDoc(docRef);
   if (snap.exists()) {
-    return { id: snap.id, ...(snap.data() as Omit<Product, 'id'>) };
+    return { ...snap.data(), id: snap.id } as Product;
   }
   return null;
 }
@@ -430,25 +391,21 @@ export async function getFeaturedProducts(max = 6): Promise<Product[]> {
 export async function getCategories(): Promise<Category[]> {
   try {
     const snap = await getDocs(query(collection(db, 'categories'), where('active', '==', true)));
-    if (!snap.empty) {
-      return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Category, 'id'>) }));
-    }
+    return snap.docs.map((d) => ({ ...d.data(), id: d.id }) as Category);
   } catch (err) {
     console.error('Error getting categories:', err);
   }
-  return INITIAL_CATEGORIES.map((c, idx) => ({ id: `cat_${idx + 1}`, ...c }));
+  return [];
 }
 
 export async function getBrands(): Promise<Brand[]> {
   try {
     const snap = await getDocs(query(collection(db, 'brands'), where('active', '==', true)));
-    if (!snap.empty) {
-      return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Brand, 'id'>) }));
-    }
+    return snap.docs.map((d) => ({ ...d.data(), id: d.id }) as Brand);
   } catch (err) {
     console.error('Error getting brands:', err);
   }
-  return INITIAL_BRANDS.map((b, idx) => ({ id: `brand_${idx + 1}`, ...b }));
+  return [];
 }
 
 export async function createProduct(data: Omit<Product, 'id'>): Promise<string> {

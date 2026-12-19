@@ -9,7 +9,7 @@ export interface ConfirmDialogProps {
   onClose: () => void;
   onConfirm: () => void;
   title: string;
-  message: string;
+  message: React.ReactNode;
   confirmLabel?: string;
   cancelLabel?: string;
   variant?: 'danger' | 'warning' | 'primary';
@@ -33,13 +33,16 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
+      ariaLabel={title}
+      busy={loading}
       size="sm"
       footer={
         <>
-          <Button variant="ghost" onClick={onClose} disabled={loading}>
+          <Button type="button" autoFocus variant="ghost" onClick={onClose} disabled={loading}>
             {cancelLabel || t('common.cancel')}
           </Button>
           <Button
+            type="button"
             variant={variant === 'danger' ? 'danger' : 'primary'}
             onClick={onConfirm}
             loading={loading}
@@ -59,7 +62,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
         >
           <AlertCircle className="w-6 h-6" />
         </div>
-        <div className="flex flex-col gap-1">
+        <div className="flex min-w-0 flex-col gap-1 [overflow-wrap:anywhere]">
           <h4 className="text-base font-semibold text-[var(--text-primary)]">{title}</h4>
           <p className="text-sm text-[var(--text-muted)] leading-relaxed">{message}</p>
         </div>

@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { CalendarDays, Plus, Stethoscope, Trash2 } from 'lucide-react';
 import Button from '@/components/ui/Button';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import StatusBadge from '@/components/ui/StatusBadge';
 import type { Doctor, DoctorAppointment } from '@/types';
 import {
@@ -15,6 +17,9 @@ import toast from 'react-hot-toast';
 const emptyForm = { name: '', specialty: '', clinicAddress: '', phone: '' };
 
 export const DoctorsManagement: React.FC = () => {
+  const { t } = useTranslation();
+  const [deleteTarget, setDeleteTarget] = useState<Doctor | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [appointments, setAppointments] = useState<DoctorAppointment[]>([]);
   const [form, setForm] = useState(emptyForm);
@@ -62,13 +67,22 @@ export const DoctorsManagement: React.FC = () => {
     }
   };
 
-  const deleteDoctor = async (id: string) => {
+  const deleteDoctor = async () => {
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
     try {
-      await removeDoctor(id);
-      await load();
-      toast.success('Doctor removed.');
+      await removeDoctor(deleteTarget.id);
+      setDoctors(previous => previous.filter(doctor => doctor.id !== deleteTarget.id));
+      if (editingId === deleteTarget.id) {
+        setForm(emptyForm);
+        setEditingId(undefined);
+      }
+      setDeleteTarget(null);
+      toast.success(t('admin.doctors.deleted'));
     } catch {
-      toast.error('Could not remove doctor.');
+      toast.error(t('common.errorMessage'));
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -117,7 +131,7 @@ export const DoctorsManagement: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <button type="button" onClick={() => void toggleDoctor(doctor)} className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${doctor.active ? 'bg-emerald-100 text-emerald-700' : 'bg-stone-100 text-stone-600'}`}>{doctor.active ? 'Active' : 'Inactive'}</button>
                   <button type="button" onClick={() => editDoctor(doctor)} className="text-xs font-semibold text-burgundy-primary hover:underline">Edit</button>
-                  <button type="button" onClick={() => void deleteDoctor(doctor.id)} aria-label={`Delete ${doctor.name}`} className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50"><Trash2 className="h-4 w-4" /></button>
+                  <button type="button" disabled={saving} onClick={() => setDeleteTarget(doctor)} aria-label={`${t('common.delete')} ${doctor.name}`} className="grid size-11 place-items-center rounded-lg text-rose-600 hover:bg-rose-50"><Trash2 className="h-4 w-4" /></button>
                 </div>
               </div>
             ))}
@@ -143,6 +157,15 @@ export const DoctorsManagement: React.FC = () => {
           </tbody>
         </table>
       </section>
+      <ConfirmDialog
+        isOpen={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={deleteDoctor}
+        title={t('admin.doctors.deleteTitle')}
+        message={t('admin.doctors.deleteWarning', { name: deleteTarget?.name })}
+        confirmLabel={t('common.delete')}
+        loading={deleting}
+      />
     </div>
   );
 };

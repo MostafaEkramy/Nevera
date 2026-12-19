@@ -368,16 +368,20 @@ export async function cancelConsultationRequest(consultationId: string): Promise
 
 export function subscribeToConsultation(
   consultationId: string,
-  onUpdate: (consultation: Consultation) => void
+  onUpdate: (consultation: Consultation) => void,
+  onUnavailable?: () => void
 ): Unsubscribe {
-  return onSnapshot(
+  let revision = 0;
+  const unsubscribe = onSnapshot(
     doc(db, 'consultations', consultationId),
     (snap) => {
+      const current = ++revision;
       if (snap.exists()) {
         const consultation = { id: snap.id, ...(snap.data() as Omit<Consultation, 'id'>) };
         if (consultation.pharmacistId && consultation.status !== 'waiting') {
           getDoc(doc(db, 'consultationPrivateData', snap.id))
             .then((privateSnap) => {
+              if (current !== revision) return;
               const privateData = privateSnap.exists() ? privateSnap.data() : undefined;
               onUpdate({
                 ...consultation,
@@ -386,18 +390,28 @@ export function subscribeToConsultation(
               });
             })
             .catch((err) => {
+              if (current !== revision) return;
               console.error('Consultation private data subscription error:', err);
               onUpdate(consultation);
             });
         } else {
           onUpdate(consultation);
         }
+      } else if (!snap.metadata.fromCache) {
+        onUnavailable?.();
       }
     },
     (err) => {
+      revision++;
+      // Participant read permission also disappears with the session.
+      if (err.code === 'permission-denied' && onUnavailable) return onUnavailable();
       console.error('Consultation subscription error:', err);
     }
   );
+  return () => {
+    revision++;
+    unsubscribe();
+  };
 }
 
 export function subscribeToPharmacistIncoming(
@@ -576,6 +590,32 @@ export async function setPharmacistAvailability(
 
 export type AdminConsultation = Consultation & { intakeUnavailable?: boolean };
 
+export function canDeleteConsultation(status: Consultation['status']): boolean {
+  return ['ended', 'cancelled', 'missed', 'rejected'].includes(status);
+}
+
+// A referral is a separate appointment and stays valid after its session is removed.
+export async function deleteConsultation(session: Consultation): Promise<boolean> {
+  const { id } = session;
+  if (!id || id.includes('/')) throw new Error('Invalid consultation ID');
+  const ref = doc(db, 'consultations', id);
+  return runTransaction(db, async transaction => {
+    const snapshot = await transaction.get(ref);
+    const current = snapshot.data() as Consultation | undefined;
+    if (!current || !canDeleteConsultation(current.status) || current.status !== session.status ||
+        current.customerId !== session.customerId || current.notes !== session.notes ||
+        current.pharmacistReport?.updatedAt !== session.pharmacistReport?.updatedAt ||
+        current.pharmacistReport?.problem !== session.pharmacistReport?.problem ||
+        current.pharmacistReport?.treatment !== session.pharmacistReport?.treatment) {
+      return false;
+    }
+    transaction.delete(doc(db, 'consultationPrivateData', id));
+    transaction.delete(doc(db, 'callSignaling', id));
+    transaction.delete(ref);
+    return true;
+  });
+}
+
 // Intake is written once, while the call status and pharmacist report can change.
 // Keep the private reads local to this admin page and reuse them across updates.
 export function subscribeToAdminConsultations(
@@ -588,6 +628,9 @@ export function subscribeToAdminConsultations(
   const unsubscribe = onSnapshot(sessions, async snapshot => {
     const current = ++revision;
     try {
+      for (const change of snapshot.docChanges()) {
+        if (change.type === 'removed') intakes.delete(change.doc.id);
+      }
       const rows = await Promise.all(snapshot.docs.map(async entry => {
         const session = { ...entry.data(), id: entry.id } as Consultation;
         let intake = intakes.get(entry.id);
@@ -616,6 +659,19 @@ export function subscribeToAdminConsultations(
     revision++;
     unsubscribe();
   };
+}
+
+// The pharmacist dashboard and history need only session fields. Watch for removals
+// without downloading every private intake again on each update.
+export function subscribeToPharmacistHistory(
+  pharmacistId: string,
+  onUpdate: (sessions: Consultation[]) => void
+): Unsubscribe {
+  const sessions = query(collection(db, 'consultations'), where('pharmacistId', '==', pharmacistId));
+  return onSnapshot(sessions, snapshot => {
+    const rows = snapshot.docs.map(entry => ({ ...entry.data(), id: entry.id }) as Consultation);
+    onUpdate(rows.sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt)));
+  }, () => onUpdate([]));
 }
 
 export async function getConsultationHistory(

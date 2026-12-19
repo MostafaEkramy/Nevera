@@ -88,12 +88,12 @@ export const UsersManagement: React.FC = () => {
   };
 
   const confirmDeleteUser = async () => {
-    if (!deleteTargetUser) return;
+    if (!deleteTargetUser || deleting) return;
     setDeleting(true);
     try {
       await deleteAdminUser(deleteTargetUser.uid);
       setUsers((prev) => prev.filter((u) => u.uid !== deleteTargetUser.uid));
-      toast.success('تم حذف الحساب بنجاح / Account deleted');
+      toast.success(t('admin.users.deleted'));
       setDeleteTargetUser(null);
     } catch {
       toast.error(t('common.errorMessage'));
@@ -292,8 +292,8 @@ export const UsersManagement: React.FC = () => {
         isOpen={Boolean(deleteTargetUser)}
         onClose={() => setDeleteTargetUser(null)}
         onConfirm={confirmDeleteUser}
-        title="حذف الحساب / Delete Account"
-        message={`هل أنت متأكد من حذف حساب "${deleteTargetUser?.displayName || deleteTargetUser?.email}"؟ سيتم مسح بياناته من قاعدة البيانات نهائياً.`}
+        title={t('admin.users.deleteTitle')}
+        message={t('admin.users.deleteWarning', { name: deleteTargetUser?.displayName || deleteTargetUser?.email })}
         confirmLabel={t('common.delete')}
         loading={deleting}
       />
