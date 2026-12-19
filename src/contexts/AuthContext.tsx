@@ -36,18 +36,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [loading, setLoading] = useState<boolean>(true);
   const registeringRef = useRef(false);
 
-  const fetchProfiles = async (uid: string) => {
+  const fetchProfiles = async (uid: string, fbUser: FirebaseUser | null = auth.currentUser) => {
+    let tokenResult = fbUser ? await fbUser.getIdTokenResult().catch(() => null) : null;
+    if (
+      fbUser &&
+      fbUser.email?.toLowerCase() === PRIMARY_ADMIN_EMAIL &&
+      tokenResult?.claims?.admin !== true
+    ) {
+      tokenResult = await fbUser.getIdTokenResult(true).catch(() => tokenResult);
+    }
+
+    const isTrustedAdmin = tokenResult?.claims?.admin === true ||
+      (tokenResult?.claims?.email_verified === true &&
+        typeof tokenResult.claims.email === 'string' &&
+        tokenResult.claims.email.toLowerCase() === PRIMARY_ADMIN_EMAIL);
+
     try {
       // Roles in Firestore are display data. Only trusted claims or the verified
       // primary account can grant administrator access.
-      const [userSnap, tokenResult] = await Promise.all([
-        getDoc(doc(db, 'users', uid)),
-        auth.currentUser?.getIdTokenResult().catch(() => null),
-      ]);
-      const isTrustedAdmin = tokenResult?.claims?.admin === true ||
-        (tokenResult?.claims?.email_verified === true &&
-          typeof tokenResult.claims.email === 'string' &&
-          tokenResult.claims.email.toLowerCase() === PRIMARY_ADMIN_EMAIL);
+      const userSnap = await getDoc(doc(db, 'users', uid));
 
       if (userSnap.exists()) {
         const uData = userSnap.data() as User;
@@ -85,8 +92,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     } catch (err) {
       console.error('Failed to load user document from Firestore:', err);
-      // Fail closed when profile or token state cannot be verified.
-      setUserProfile(null);
+      if (isTrustedAdmin) {
+        setUserProfile({
+          uid,
+          email: fbUser?.email || PRIMARY_ADMIN_EMAIL,
+          displayName: fbUser?.displayName || 'NEVERA Admin',
+          role: 'admin',
+          phone: '',
+          photoURL: '',
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          disabled: false,
+        });
+      } else {
+        // Fail closed when profile or token state cannot be verified.
+        setUserProfile(null);
+      }
     }
   };
 
@@ -95,7 +116,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setUser(fbUser);
       if (fbUser) {
         if (!registeringRef.current) {
-          await fetchProfiles(fbUser.uid);
+          await fetchProfiles(fbUser.uid, fbUser);
         }
       } else {
         setUserProfile(null);
@@ -168,7 +189,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const login = async (email: string, pw: string) => {
     const res = await apiLogin(email, pw);
-    await fetchProfiles(res.uid);
+    await fetchProfiles(res.uid, res);
     return res;
   };
 
