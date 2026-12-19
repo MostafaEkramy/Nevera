@@ -17,8 +17,8 @@ export const routeCopy = {
     ar: ['استشارة صيدلي', 'اطلب استشارة صوتية مباشرة مع مجسم صيدلي تفاعلي ثلاثي الأبعاد.'],
   },
   '/contact': {
-    en: ['Contact us', 'Find our working hours, send a message or contact NEVERA on WhatsApp.'],
-    ar: ['تواصل معنا', 'اطّلع على مواعيد العمل وأرسل استفسارك إلى NEVERA عبر واتساب.'],
+    en: ['Contact us', 'Contact NEVERA by WhatsApp or email and find our social channels.'],
+    ar: ['تواصل معنا', 'تواصل مع NEVERA عبر واتساب أو البريد الإلكتروني وتابعنا على مواقع التواصل الاجتماعي.'],
   },
   '/privacy': {
     en: ['Privacy policy', 'Learn how account, order and consultation information is used and how to contact us about it.'],

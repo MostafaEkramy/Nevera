@@ -65,8 +65,6 @@ export const CONTACT_CONFIG = {
   addressAr: 'مصر',
   phone: '+20 10 2343 5715',
   email: 'neveracosmo@gmail.com',
-  workingHoursEn: 'Sunday - Thursday: 9:00 AM - 6:00 PM',
-  workingHoursAr: 'الأحد - الخميس: 9:00 صباحاً - 6:00 مساءً',
   socialLinks: {
     instagram: 'https://www.instagram.com/nevera.cosmo',
     facebook: 'https://www.facebook.com/share/1FTtYLidcs/',

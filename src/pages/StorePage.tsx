@@ -22,8 +22,8 @@ export const StorePage: React.FC = () => {
   // Filters State
   const [selectedCategory, setSelectedCategory] = useState<string>('');
   const [selectedBrand, setSelectedBrand] = useState<string>('');
-  const [minPrice, setMinPrice] = useState<number | ''>('');
-  const [maxPrice, setMaxPrice] = useState<number | ''>('');
+  const [minPrice, setMinPrice] = useState('');
+  const [maxPrice, setMaxPrice] = useState('');
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [sortBy, setSortBy] = useState<SortOption>('featured');
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState<boolean>(false);
@@ -48,8 +48,8 @@ export const StorePage: React.FC = () => {
     categoryId: selectedCategory,
     brandId: selectedBrand,
     searchTerm,
-    minPrice: minPrice === '' ? undefined : minPrice,
-    maxPrice: maxPrice === '' ? undefined : maxPrice,
+    minPrice: minPrice === '' ? undefined : Number(minPrice),
+    maxPrice: maxPrice === '' ? undefined : Number(maxPrice),
     sortBy,
   }), [catalog, selectedCategory, selectedBrand, minPrice, maxPrice, searchTerm, sortBy]);
 

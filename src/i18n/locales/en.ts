@@ -140,6 +140,8 @@ const en = {
     allBrands: 'All Brands',
     priceRange: 'Price Range',
     minPrice: 'Min Price',
+    raisePrice: 'Increase {{label}}',
+    lowerPrice: 'Decrease {{label}}',
     maxPrice: 'Max Price',
     sortBy: 'Sort By',
     featured: 'Featured',
@@ -318,8 +320,6 @@ const en = {
       phoneValue: '+20 10 2343 5715',
       email: 'Email',
       emailValue: 'neveracosmo@gmail.com',
-      hours: 'Working Hours',
-      hoursValue: 'Sunday - Thursday, 9:00 AM - 6:00 PM',
     },
     faq: {
       title: 'Frequently Asked Questions',

@@ -51,7 +51,6 @@ export default function ProductCarousel({ products }: { products: Product[] }) {
     let frame = 0;
     let lastTime = 0;
     let fraction = 0;
-    let visible = false;
 
     const center = () => {
       if (!pressed.current && !keyboardFocus.current) scrollToOffset(rail, rail.scrollLeft * sign);
@@ -78,17 +77,21 @@ export default function ProductCarousel({ products }: { products: Product[] }) {
       lastScroll = rail.scrollLeft;
       frame = requestAnimationFrame(tick);
     };
-    const updatePlayback = () => {
+    const observer = new IntersectionObserver(entries => {
       cancelAnimationFrame(frame);
       lastTime = performance.now();
-      if (motion.matches) slide.current = null;
-      if (visible && !motion.matches) frame = requestAnimationFrame(tick);
-    };
-    const observer = new IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting;
-      updatePlayback();
+      if (entries[entries.length - 1].isIntersecting && !motion.matches) {
+        frame = requestAnimationFrame(tick);
+      }
     });
-    observer.observe(rail);
+    const updatePlayback = () => {
+      // Request a fresh visibility check when motion is enabled again.
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      if (motion.matches) slide.current = null;
+      else observer.observe(rail);
+    };
+    updatePlayback();
     motion.addEventListener('change', updatePlayback);
     rail.addEventListener('scrollend', center);
     return () => {
@@ -153,9 +156,10 @@ export default function ProductCarousel({ products }: { products: Product[] }) {
         onClickCapture={e => { if (dragged.current) { e.preventDefault(); e.stopPropagation(); dragged.current = false; } }}>
         {Array.from({ length: loop ? 2 * count : count }, (_, index) => {
           const product = products[modulo(index, count)];
+          // Loop copies skip Tab, but their links and buttons still take pointer focus.
           const copy = index >= count;
           return (
-            <div key={`${index}-${product.id}`} aria-hidden={copy || undefined} className="flex-none ps-4 sm:ps-6">
+            <div key={`${index}-${product.id}`} className="flex-none ps-4 sm:ps-6">
               <ProductCard product={product} tabIndex={copy ? -1 : undefined} className="w-[260px] sm:w-[285px] h-full" />
             </div>
           );
