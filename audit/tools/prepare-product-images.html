@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'">
+  <title>NEVERA | Prepare WebP copies offline</title>
+  <style>
+    body { background: #fdf4f8; color: #3e0d28; max-width: 44rem; margin: 3rem auto; padding: 1rem; font: 1rem/1.6 system-ui }
+    main { padding: 1.5rem; border-radius: 1.5rem; background: white }
+    a { color: #7b1e45 }
+    li { overflow-wrap: anywhere; margin-block: 0.5rem }
+    input { max-width: 100% }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Prepare WebP copies offline</h1>
+  <p>Choose a local JSON array of products with <code>id</code> and <code>images</code> fields. Only embedded JPEG, PNG and WebP images are processed. Remote URLs are skipped.</p>
+  <p>Download each 600-pixel-wide copy separately. The source file stays intact. This page cannot access Firebase or upload files.</p>
+  <label for="source">Product export (up to 25 MB)</label>
+  <input id="source" type="file" accept=".json,application/json">
+  <p role="status"></p>
+  <ol></ol>
+</main>
+<script>
+  const input = document.querySelector('input');
+  const statusLine = document.querySelector('[role=status]');
+  const list = document.querySelector('ol');
+  const urls = [];
+
+  async function webpCopy(data) {
+    const image = new Image();
+    image.src = data;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = 600;
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * 600 / image.naturalWidth));
+    if (canvas.height > 6000) throw Error('Unsupported aspect ratio');
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const copy = await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', 0.88));
+    if (copy?.type !== 'image/webp') throw Error('WebP unavailable');
+    return copy;
+  }
+
+  input.addEventListener('change', async () => {
+    const file = input.files[0];
+    if (!file) return;
+    input.disabled = true;
+    list.replaceChildren();
+    urls.splice(0).forEach(url => URL.revokeObjectURL(url));
+    statusLine.textContent = 'Preparing local copies…';
+    let failed = 0;
+    try {
+      if (file.size > 25_000_000) throw Error();
+      const products = JSON.parse(await file.text());
+      if (!Array.isArray(products)) throw Error();
+      for (const [row, product] of products.entries()) {
+        if (typeof product?.id !== 'string' || !Array.isArray(product.images)) continue;
+        for (const [index, src] of product.images.entries()) {
+          if (typeof src !== 'string' || !/^data:image\/(jpeg|png|webp);base64,/i.test(src)) continue;
+          const item = document.createElement('li');
+          item.textContent = product.id + ' · image ' + (index + 1) + ' — ';
+          list.append(item);
+          try {
+            const copy = await webpCopy(src);
+            const link = document.createElement('a');
+            link.download = 'product-' + (row + 1) + '-' + (index + 1) + '.webp';
+            link.href = URL.createObjectURL(copy);
+            urls.push(link.href);
+            link.textContent = 'Download ' + link.download + ' (' + copy.size + ' bytes)';
+            item.append(link);
+          } catch {
+            failed++;
+            item.append('Unable to convert');
+          }
+        }
+      }
+      statusLine.textContent = urls.length + ' ready, ' + failed + ' failed.';
+    } catch {
+      statusLine.textContent = 'Choose a valid product array under 25 MB.';
+    } finally {
+      input.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>

@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Filter, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { SlidersHorizontal, Sparkles } from 'lucide-react';
 import type { Product, Category, Brand } from '@/types';
-import { getProducts, getCategories, getBrands, type GetProductsOptions } from '@/services/products';
+import { readActiveProducts, selectProducts, getCategories, getBrands } from '@/services/products';
 import ProductGrid from '@/components/store/ProductGrid';
 import ProductFilters from '@/components/store/ProductFilters';
 import ProductSort, { type SortOption } from '@/components/store/ProductSort';
@@ -12,7 +12,9 @@ import Button from '@/components/ui/Button';
 export const StorePage: React.FC = () => {
   const { t } = useTranslation();
 
-  const [products, setProducts] = useState<Product[]>([]);
+  const [catalog, setCatalog] = useState<Product[]>([]);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [categories, setCategories] = useState<Category[]>([]);
   const [brands, setBrands] = useState<Brand[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -34,22 +36,22 @@ export const StorePage: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    setLoading(true);
-    const opts: GetProductsOptions = {
-      categoryId: selectedCategory || undefined,
-      brandId: selectedBrand || undefined,
-      searchTerm: searchTerm || undefined,
-      minPrice: minPrice === '' ? undefined : minPrice,
-      maxPrice: maxPrice === '' ? undefined : maxPrice,
-      sortBy,
-    };
+    let active = true;
+    readActiveProducts()
+      .then(items => { if (active) setCatalog(items); })
+      .catch(() => { if (active) setFailed(true); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [attempt]);
 
-    getProducts(opts)
-      .then((res) => {
-        setProducts(res.products);
-      })
-      .finally(() => setLoading(false));
-  }, [selectedCategory, selectedBrand, minPrice, maxPrice, searchTerm, sortBy]);
+  const products = useMemo(() => selectProducts(catalog, {
+    categoryId: selectedCategory,
+    brandId: selectedBrand,
+    searchTerm,
+    minPrice: minPrice === '' ? undefined : minPrice,
+    maxPrice: maxPrice === '' ? undefined : maxPrice,
+    sortBy,
+  }), [catalog, selectedCategory, selectedBrand, minPrice, maxPrice, searchTerm, sortBy]);
 
   const handleResetFilters = () => {
     setSelectedCategory('');
@@ -67,7 +69,7 @@ export const StorePage: React.FC = () => {
         <div>
           <div className="flex items-center gap-2 text-burgundy-primary dark:text-cream text-xs font-bold uppercase tracking-widest mb-1.5">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>NEVERA Haute Collection</span>
+            <span>{t('shopUI.store')}</span>
           </div>
           <h1 className="font-serif text-3xl sm:text-5xl font-bold text-[var(--text-primary)]">
             {t('store.title')}
@@ -75,8 +77,9 @@ export const StorePage: React.FC = () => {
         </div>
 
         {/* Search & Sort Controls */}
-        <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
+        <div className="flex flex-wrap items-end gap-3 w-full md:w-auto">
           <SearchInput
+            label={t('storefront.search')}
             value={searchTerm}
             onChange={setSearchTerm}
             placeholder={t('store.searchPlaceholder')}
@@ -89,7 +92,8 @@ export const StorePage: React.FC = () => {
           <button
             onClick={() => setMobileFiltersOpen((prev) => !prev)}
             className="lg:hidden p-2.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-burgundy-primary shrink-0"
-            aria-label="Toggle filters"
+            aria-label={t('storefront.filters')}
+            aria-expanded={mobileFiltersOpen}
           >
             <SlidersHorizontal className="w-5 h-5" />
           </button>
@@ -160,13 +164,19 @@ export const StorePage: React.FC = () => {
 
         {/* Product Grid Area */}
         <div className="lg:col-span-3">
-          <div className="flex items-center justify-between text-xs text-[var(--text-muted)] mb-6 px-1">
-            <span>
-              {products.length} {t('store.results')}
-            </span>
-          </div>
-
-          <ProductGrid products={products} loading={loading} />
+          {failed ? (
+            <div role="alert" className="py-12 text-center">
+              <p className="mb-4">{t('catalog.unavailable')}</p>
+              <Button onClick={() => { setLoading(true); setFailed(false); setAttempt(n => n + 1); }}>
+                {t('common.retry')}
+              </Button>
+            </div>
+          ) : (
+            <>
+              <p className="mb-6 px-1 text-xs text-[var(--text-muted)]">{products.length} {t('store.results')}</p>
+              <ProductGrid products={products} loading={loading} />
+            </>
+          )}
         </div>
       </div>
     </div>

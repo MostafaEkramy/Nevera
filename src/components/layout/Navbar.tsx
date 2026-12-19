@@ -14,13 +14,12 @@ import {
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCart } from '@/contexts/CartContext';
-import logoImg from '@/assets/logo.jpg';
 import { cn } from '@/utils/helpers';
 
 export const Navbar: React.FC = () => {
   const { t } = useTranslation();
   const location = useLocation();
-  const { language, toggleLanguage } = useLanguage();
+  const { toggleLanguage } = useLanguage();
   const { user, userProfile, logout } = useAuth();
   const { itemCount } = useCart();
 
@@ -57,7 +56,7 @@ export const Navbar: React.FC = () => {
   return (
     <header
       className={cn(
-        'fixed top-0 inset-x-0 z-40 transition-all duration-300',
+        'site-header fixed top-0 inset-x-0 z-40 transition-all duration-300',
         isScrolled || mobileMenuOpen
           ? 'bg-[var(--bg-surface)]/95 backdrop-blur-md shadow-sm border-b border-[var(--border-subtle)] py-3'
           : 'bg-transparent py-4'
@@ -68,12 +67,11 @@ export const Navbar: React.FC = () => {
           {/* Logo & Brand Identity */}
           <Link
             to="/"
-            className="flex items-center gap-2 sm:gap-3 group focus:outline-none focus-visible:ring-2 focus-visible:ring-burgundy-primary rounded-xl p-1 min-w-0 shrink"
+            className="flex items-center gap-2 sm:gap-3 group rounded-xl p-1 min-w-0 shrink"
           >
-            <div className="relative w-9 h-9 sm:w-11 sm:h-11 rounded-full overflow-hidden border-2 border-burgundy-primary/30 group-hover:border-burgundy-primary transition-colors shadow-sm bg-cream shrink-0">
+            <div className="relative w-10 h-10 sm:w-11 sm:h-11 rounded-full overflow-hidden border-2 border-burgundy-primary/30 group-hover:border-burgundy-primary transition-colors shadow-sm bg-cream shrink-0">
               <img
-                src={logoImg}
-                alt="NEVERA Ancient Egyptian Queen Logo"
+                src="/nevera-icon.webp" width={160} height={160} alt=""
                 className="w-full h-full object-cover object-center"
               />
             </div>
@@ -82,7 +80,7 @@ export const Navbar: React.FC = () => {
                 NEVERA
               </span>
               <span className="hidden min-[380px]:block text-[8px] sm:text-[9px] uppercase tracking-widest text-burgundy-muted dark:text-burgundy-rose -mt-0.5 font-sans whitespace-nowrap">
-                Haute Cosmetics
+                {t('shopUI.tagline')}
               </span>
             </div>
           </Link>
@@ -99,7 +97,7 @@ export const Navbar: React.FC = () => {
                   key={link.path}
                   to={link.path}
                   className={cn(
-                    'relative text-sm font-medium tracking-wide transition-colors py-1',
+                    'relative flex items-center justify-center text-sm font-medium tracking-wide transition-colors py-1',
                     isActive
                       ? 'text-burgundy-primary dark:text-cream font-semibold'
                       : 'text-[var(--text-secondary)] hover:text-burgundy-primary dark:hover:text-cream'
@@ -123,14 +121,14 @@ export const Navbar: React.FC = () => {
               className="flex items-center gap-1 sm:gap-1.5 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)] hover:text-burgundy-primary hover:bg-burgundy-primary/10 transition-colors border border-[var(--border-subtle)]"
             >
               <Globe className="w-3.5 h-3.5 hidden sm:inline" />
-              <span>{language === 'en' ? 'عربي' : 'EN'}</span>
+              <span>{t('shopUI.language')}</span>
             </button>
 
             {/* Shopping Cart */}
             <Link
               to="/cart"
               aria-label={t('nav.cart')}
-              className="relative p-1.5 sm:p-2 rounded-xl text-[var(--text-secondary)] hover:text-burgundy-primary hover:bg-burgundy-primary/10 transition-colors"
+              className="relative grid place-items-center p-1.5 sm:p-2 rounded-xl text-[var(--text-secondary)] hover:text-burgundy-primary hover:bg-burgundy-primary/10 transition-colors"
             >
               <ShoppingBag className="w-4 h-4 sm:w-5 sm:h-5" />
               {itemCount > 0 && (
@@ -147,7 +145,7 @@ export const Navbar: React.FC = () => {
                 className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-burgundy-primary text-white hover:bg-burgundy-wine text-xs font-bold transition-all shadow-md active:scale-95 border border-burgundy-rose/30"
               >
                 <LayoutDashboard className="w-3.5 h-3.5 text-cream" />
-                <span>Admin Panel</span>
+                <span>{t('shopUI.admin')}</span>
               </Link>
             )}
 
@@ -181,11 +179,11 @@ export const Navbar: React.FC = () => {
                       </p>
                       {isMasterAdmin ? (
                         <span className="inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-burgundy-primary text-white uppercase tracking-wider shadow-sm">
-                          Administrator
+                          {t('shopDetail.administrator')}
                         </span>
                       ) : userProfile?.role && userProfile.role !== 'customer' ? (
                         <span className="inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-burgundy-primary/10 text-burgundy-primary dark:text-burgundy-rose uppercase">
-                          {userProfile.role}
+                          {t('shopDetail.pharmacist')}
                         </span>
                       ) : null}
                     </div>
@@ -241,16 +239,16 @@ export const Navbar: React.FC = () => {
                 )}
               </div>
             ) : (
-              <div className="flex items-center gap-1.5 sm:gap-2">
+              <div className="hidden min-[481px]:flex items-center gap-1.5 sm:gap-2">
                 <Link
                   to="/login"
-                  className="text-xs font-medium px-3 py-2 rounded-xl text-[var(--text-secondary)] hover:text-burgundy-primary transition-colors hidden sm:inline"
+                  className="text-xs font-medium px-3 py-2 rounded-xl text-[var(--text-secondary)] hover:text-burgundy-primary transition-colors hidden sm:inline-flex sm:items-center"
                 >
                   {t('nav.login')}
                 </Link>
                 <Link
                   to="/register"
-                  className="text-[11px] sm:text-xs font-semibold px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-burgundy-primary text-white hover:bg-burgundy-wine transition-all shadow-sm whitespace-nowrap"
+                  className="inline-flex items-center text-[11px] sm:text-xs font-semibold px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-burgundy-primary text-white hover:bg-burgundy-wine transition-all shadow-sm whitespace-nowrap"
                 >
                   {t('nav.register')}
                 </Link>
@@ -260,8 +258,9 @@ export const Navbar: React.FC = () => {
             {/* Mobile Hamburger Button */}
             <button
               onClick={() => setMobileMenuOpen((prev) => !prev)}
-              aria-label="Toggle navigation menu"
-              className="md:hidden shrink-0 p-1.5 sm:p-2 rounded-xl text-[var(--text-secondary)] hover:text-burgundy-primary hover:bg-burgundy-primary/10 transition-colors"
+              aria-label={t('shopUI.menu')}
+              aria-expanded={mobileMenuOpen}
+              className="md:hidden grid place-items-center shrink-0 p-1.5 sm:p-2 rounded-xl text-[var(--text-secondary)] hover:text-burgundy-primary hover:bg-burgundy-primary/10 transition-colors"
             >
               {mobileMenuOpen ? <X className="w-5 h-5 sm:w-6 sm:h-6" /> : <Menu className="w-5 h-5 sm:w-6 sm:h-6" />}
             </button>
@@ -302,7 +301,7 @@ export const Navbar: React.FC = () => {
                     className="flex items-center gap-2 py-2.5 px-3 rounded-xl bg-burgundy-primary text-white font-semibold text-sm shadow-sm"
                   >
                     <LayoutDashboard className="w-4 h-4" />
-                    <span>Admin Panel</span>
+                    <span>{t('shopUI.admin')}</span>
                   </Link>
                 )}
                 {isPharmacist && !isMasterAdmin && (

@@ -12,12 +12,14 @@ i18n
       en: { translation: en },
       ar: { translation: ar },
     },
+    supportedLngs: ['en', 'ar'],
     fallbackLng: 'en',
     interpolation: {
       escapeValue: false,
     },
     detection: {
-      order: ['localStorage', 'navigator'],
+      order: ['querystring', 'localStorage', 'navigator'],
+      lookupQuerystring: 'lang',
       lookupLocalStorage: 'nevera-lang',
     },
   });

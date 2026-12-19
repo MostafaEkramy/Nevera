@@ -40,7 +40,7 @@ export const HowItWorks: React.FC = () => {
             {t('home.howItWorks.title')}
           </h2>
           <p className="text-sm sm:text-base text-[var(--text-secondary)] font-sans">
-            Four effortless steps to healthy, radiant skin guided by licensed professionals
+            {t('storefront.steps')}
           </p>
         </div>
 

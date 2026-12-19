@@ -1,9 +1,9 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Sparkles } from 'lucide-react';
-import Button from '@/components/ui/Button';
+import { useTranslation } from 'react-i18next';
 
 export const NotFoundPage: React.FC = () => {
+  const { t } = useTranslation();
   return (
     <div className="min-h-[75vh] flex items-center justify-center p-6 text-center">
       <div className="max-w-md w-full p-8 sm:p-10 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xl flex flex-col items-center gap-4">
@@ -12,18 +12,17 @@ export const NotFoundPage: React.FC = () => {
         </span>
 
         <h1 className="font-serif text-2xl font-bold text-[var(--text-primary)] -mt-4">
-          Page Not Found
+          {t('shopUI.missing')}
         </h1>
 
         <p className="text-sm text-[var(--text-muted)] leading-relaxed">
-          The beauty secret or clinical page you are seeking could not be found.
+          {t('shopUI.missingInfo')}
         </p>
 
-        <Link to="/" className="w-full mt-2">
-          <Button icon={ArrowLeft} fullWidth>
-            Go Home
-          </Button>
-        </Link>
+        <div className="mt-2 flex flex-wrap justify-center gap-3">
+          <Link to="/" className="rounded-xl bg-burgundy-primary text-white px-6 py-3 font-semibold">{t('nav.home')}</Link>
+          <Link to="/store" className="rounded-xl border border-burgundy-primary text-burgundy-primary px-6 py-3 font-semibold">{t('nav.store')}</Link>
+        </div>
       </div>
     </div>
   );

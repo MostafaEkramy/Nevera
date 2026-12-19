@@ -92,13 +92,13 @@ export const ConsultationPage: React.FC = () => {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 text-start">
       {/* Hero Header Card */}
-      <div className="relative rounded-3xl overflow-hidden bg-gradient-to-br from-[#3D0024] via-[#5C0039] to-[#250016] text-white p-8 sm:p-14 lg:p-16 mb-16 shadow-2xl">
+      <div className="relative mx-auto max-w-4xl rounded-3xl overflow-hidden bg-gradient-to-br from-[#3D0024] via-[#5C0039] to-[#250016] text-white px-5 py-9 sm:p-12 mb-12 shadow-2xl">
         <div className="absolute top-0 end-0 w-96 h-96 rounded-full bg-burgundy-rose/20 blur-3xl pointer-events-none" />
 
-        <div className="max-w-2xl flex flex-col gap-6 relative z-10">
+        <div className="mx-auto max-w-2xl flex flex-col items-center text-center gap-5 relative z-10">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md text-xs font-semibold text-burgundy-rose border border-white/15 w-fit">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Human Certified Skincare Consultations</span>
+            <span>{t('shopUI.consult')}</span>
           </div>
 
           <h1 className="font-serif text-3xl sm:text-5xl font-bold tracking-tight text-cream leading-tight">
@@ -121,25 +121,26 @@ export const ConsultationPage: React.FC = () => {
             >
               {t('consultation.callPharmacist')}
             </Button>
+            <p className="mx-auto mt-4 max-w-lg text-sm leading-relaxed text-cream/90">{t('legal.disclaimer')}</p>
           </div>
 
           {intakeOpen && (
-            <form onSubmit={handleSubmitIntake} className="w-full max-w-xl rounded-2xl border border-white/40 bg-white p-5 text-stone-900 shadow-xl">
-              <h2 className="mb-4 font-serif text-lg font-bold">Patient information</h2>
+            <form onSubmit={handleSubmitIntake} className="w-full max-w-xl text-start rounded-2xl border border-white/40 bg-white p-5 text-stone-900 shadow-xl">
+              <h2 className="mb-4 font-serif text-lg font-bold">{t('shopUI.patient')}</h2>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label className="flex flex-col gap-1.5 text-xs font-semibold">Your name
+                <label className="flex flex-col gap-1.5 text-xs font-semibold">{t('shopUI.name')}
                   <input required value={patientName} onChange={(e) => setPatientName(e.target.value)} className="h-10 rounded-xl border border-stone-300 px-3 font-normal" />
                 </label>
-                <label className="flex flex-col gap-1.5 text-xs font-semibold">Age
+                <label className="flex flex-col gap-1.5 text-xs font-semibold">{t('shopUI.age')}
                   <input required type="number" min="1" max="120" value={patientAge} onChange={(e) => setPatientAge(e.target.value)} className="h-10 rounded-xl border border-stone-300 px-3 font-normal" />
                 </label>
               </div>
-              <label className="mt-3 flex flex-col gap-1.5 text-xs font-semibold">What problem are you experiencing?
+              <label className="mt-3 flex flex-col gap-1.5 text-xs font-semibold">{t('shopUI.problem')}
                 <textarea required rows={3} maxLength={2000} value={patientProblem} onChange={(e) => setPatientProblem(e.target.value)} className="rounded-xl border border-stone-300 px-3 py-2 font-normal" />
               </label>
               <div className="mt-4 flex flex-wrap gap-2">
-                <Button type="submit" loading={requesting} className="font-semibold">Send request</Button>
-                <Button type="button" variant="ghost" onClick={() => setIntakeOpen(false)}>Cancel</Button>
+                <Button type="submit" loading={requesting} className="font-semibold">{t('shopUI.send')}</Button>
+                <Button type="button" variant="ghost" onClick={() => setIntakeOpen(false)}>{t('shopUI.cancel')}</Button>
               </div>
             </form>
           )}

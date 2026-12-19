@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ShoppingBag, ArrowLeft, ShieldCheck, Sparkles, Check, Share2 } from 'lucide-react';
 import type { Product } from '@/types';
-import { getProduct, getProducts } from '@/services/products';
+import { readStoreProduct, getProducts } from '@/services/products';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useCart } from '@/contexts/CartContext';
+import { setPageMetadata } from '@/utils/pageMetadata';
+import { routeCopy } from '@/i18n/routes';
 import { formatPrice } from '@/utils/helpers';
 import Button from '@/components/ui/Button';
 import QuantitySelector from '@/components/ui/QuantitySelector';
@@ -15,7 +17,10 @@ import toast from 'react-hot-toast';
 
 export const ProductPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
+  return <ProductDetails key={id} id={id!} />;
+};
+
+function ProductDetails({ id }: { id: string }) {
   const { t } = useTranslation();
   const { isRTL, language } = useLanguage();
   const { addItem } = useCart();
@@ -26,23 +31,49 @@ export const ProductPage: React.FC = () => {
   const [quantity, setQuantity] = useState<number>(1);
   const [loading, setLoading] = useState<boolean>(true);
 
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    if (!id) return;
-    setLoading(true);
-    getProduct(id)
-      .then((p) => {
+    let active = true;
+    readStoreProduct(id)
+      .then(p => {
+        if (!active) return;
         setProduct(p);
-        if (p?.images && p.images.length > 0) {
-          setSelectedImage(p.images[0]);
-        }
+        if (p?.images?.length) setSelectedImage(p.images[0]);
         if (p?.categoryId) {
-          getProducts({ categoryId: p.categoryId }).then((res) => {
-            setRelatedProducts(res.products.filter((item) => item.id !== id).slice(0, 4));
+          getProducts({ categoryId: p.categoryId }).then(res => {
+            if (active) setRelatedProducts(res.products.filter(item => item.id !== id).slice(0, 4));
           });
         }
       })
-      .finally(() => setLoading(false));
-  }, [id]);
+      .catch(() => { if (active) setFailed(true); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [id, attempt]);
+
+  useEffect(() => {
+    if (loading) return;
+    if (!product) {
+      const title = t(failed ? 'catalog.unavailable' : 'storefront.missingProduct');
+      setPageMetadata(title, t('storefront.back'), false);
+      return;
+    }
+    const [fallback, summary] = routeCopy['/store/:id'][language];
+    const title = (isRTL && product.nameAr) || product.name || fallback;
+    const description = (isRTL && product.descriptionAr) || product.description || summary;
+    setPageMetadata(title, description.slice(0, 160), true);
+  }, [loading, product, language, isRTL, failed, t]);
+
+  if (failed) {
+    return (
+      <div role="alert" className="py-16 text-center">
+        <p className="mb-4">{t('catalog.unavailable')}</p>
+        <Button onClick={() => { setLoading(true); setFailed(false); setAttempt(n => n + 1); }}>
+          {t('common.retry')}
+        </Button>
+      </div>
+    );
+  }
 
   if (loading) {
     return (
@@ -63,10 +94,10 @@ export const ProductPage: React.FC = () => {
   if (!product) {
     return (
       <div className="max-w-lg mx-auto py-20 px-4 text-center">
-        <h2 className="font-serif text-2xl font-bold mb-4">{t('store.noResults')}</h2>
-        <Button onClick={() => navigate('/store')}>
-          {t('cart.continueShopping')}
-        </Button>
+        <h1 className="font-serif text-2xl font-bold mb-5">{t('storefront.missingProduct')}</h1>
+        <Link to="/store" className="inline-flex items-center gap-2 rounded-xl bg-burgundy-primary px-5 py-3 font-semibold text-white">
+          <ArrowLeft className="size-4 rtl-flip" />{t('storefront.back')}
+        </Link>
       </div>
     );
   }
@@ -81,7 +112,7 @@ export const ProductPage: React.FC = () => {
       navigator.share({ title: displayName, url: window.location.href });
     } else {
       navigator.clipboard.writeText(window.location.href);
-      toast.success('Link copied to clipboard');
+      toast.success(t('storefront.copied'));
     }
   };
 
@@ -100,7 +131,7 @@ export const ProductPage: React.FC = () => {
         <button
           onClick={handleShare}
           className="p-2 rounded-xl text-[var(--text-muted)] hover:text-burgundy-primary hover:bg-burgundy-primary/10 transition-colors"
-          title="Share"
+          aria-label={t('shopDetail.share')}
         >
           <Share2 className="w-4 h-4" />
         </button>
@@ -113,6 +144,7 @@ export const ProductPage: React.FC = () => {
           <div className="w-full aspect-square rounded-3xl overflow-hidden bg-stone-100 dark:bg-stone-900 border border-[var(--border-subtle)] shadow-sm">
             <img
               src={selectedImage || product.images?.[0]}
+              width={600} height={600} decoding="async"
               alt={displayName}
               className="w-full h-full object-cover"
             />
@@ -130,7 +162,7 @@ export const ProductPage: React.FC = () => {
                       : 'border-transparent opacity-70 hover:opacity-100'
                   }`}
                 >
-                  <img src={img} alt="" className="w-full h-full object-cover" />
+                  <img src={img} width={80} height={80} loading="lazy" decoding="async" alt="" className="w-full h-full object-cover" />
                 </button>
               ))}
             </div>
@@ -141,7 +173,7 @@ export const ProductPage: React.FC = () => {
         <div className="flex flex-col gap-6">
           <div>
             <span className="text-xs font-bold uppercase tracking-widest text-burgundy-muted dark:text-burgundy-rose block mb-2">
-              Clinical Formulation
+              {t('shopDetail.formula')}
             </span>
             <h1 className="font-serif text-3xl sm:text-4xl font-bold text-[var(--text-primary)] leading-tight mb-4">
               {displayName}
@@ -169,7 +201,7 @@ export const ProductPage: React.FC = () => {
             ) : (
               <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 flex items-center gap-1.5">
                 <Check className="w-3.5 h-3.5" />
-                {t('store.inStock')} ({product.stock} available)
+                {t('store.inStock')} ({t('shopDetail.available', { count: product.stock })})
               </span>
             )}
           </div>
@@ -208,11 +240,11 @@ export const ProductPage: React.FC = () => {
           <div className="grid grid-cols-2 gap-4 pt-6 text-xs text-[var(--text-muted)]">
             <div className="flex items-center gap-2.5">
               <ShieldCheck className="w-4 h-4 text-burgundy-rose shrink-0" />
-              <span>Dermatologist Approved</span>
+              <span>{t('storefront.approved')}</span>
             </div>
             <div className="flex items-center gap-2.5">
               <Sparkles className="w-4 h-4 text-burgundy-rose shrink-0" />
-              <span>100% Genuine Formula</span>
+              <span>{t('storefront.genuine')}</span>
             </div>
           </div>
         </div>
@@ -229,6 +261,6 @@ export const ProductPage: React.FC = () => {
       )}
     </div>
   );
-};
+}
 
 export default ProductPage;

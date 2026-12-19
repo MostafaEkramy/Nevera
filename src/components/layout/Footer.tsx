@@ -5,12 +5,11 @@ import { MapPin, Phone, Mail } from 'lucide-react';
 import { InstagramIcon, FacebookIcon, TikTokIcon, WhatsAppIcon } from '@/components/ui/SocialIcons';
 import { CONTACT_CONFIG } from '@/utils/constants';
 import { useLanguage } from '@/contexts/LanguageContext';
-import logoImg from '@/assets/logo.jpg';
 
 export const Footer: React.FC = () => {
   const { t } = useTranslation();
   const { isRTL } = useLanguage();
-  const currentYear = new Date().getFullYear();
+  const [currentYear] = React.useState(() => new Date().getFullYear());
 
   return (
     <footer className="bg-burgundy-deep text-cream border-t border-burgundy-primary/40 pt-16 pb-12 mt-auto">
@@ -21,8 +20,7 @@ export const Footer: React.FC = () => {
             <Link to="/" className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-full overflow-hidden border-2 border-burgundy-rose bg-cream shrink-0">
                 <img
-                  src={logoImg}
-                  alt="NEVERA Logo"
+                  src="/nevera-icon.webp" width={160} height={160} alt=""
                   className="w-full h-full object-cover object-center"
                 />
               </div>
@@ -126,14 +124,9 @@ export const Footer: React.FC = () => {
                 </Link>
               </li>
               <li>
-                <span className="text-cream/50">
+                <Link to="/consultation" className="hover:text-cream transition-colors">
                   {t('home.features.expertConsultations.title')}
-                </span>
-              </li>
-              <li>
-                <span className="text-cream/50">
-                  {t('home.features.secureShipping.title')}
-                </span>
+                </Link>
               </li>
             </ul>
           </div>
@@ -160,12 +153,14 @@ export const Footer: React.FC = () => {
           </div>
         </div>
 
+        <p className="mb-6 text-sm leading-relaxed text-cream/85">{t('legal.disclaimer')}</p>
+
         {/* Bottom Bar */}
         <div className="pt-8 border-t border-burgundy-primary/40 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-cream/60">
           <p>{t('footer.copyright', { year: currentYear })}</p>
           <div className="flex items-center gap-6">
-            <span>{t('footer.privacyPolicy')}</span>
-            <span>{t('footer.termsOfService')}</span>
+            <Link to="/privacy" className="hover:text-cream hover:underline">{t('footer.privacyPolicy')}</Link>
+            <Link to="/terms" className="hover:text-cream hover:underline">{t('footer.termsOfService')}</Link>
           </div>
         </div>
       </div>

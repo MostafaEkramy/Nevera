@@ -14,6 +14,11 @@ export interface ProductCardProps {
   tabIndex?: number;
 }
 
+function CardPrice({ value }: { value: string }) {
+  const [amount, currency] = value.split(' ');
+  return <span dir="ltr" className="whitespace-nowrap tracking-normal"><bdi>{amount}</bdi> <bdi>{currency}</bdi></span>;
+}
+
 export const ProductCard: React.FC<ProductCardProps> = ({ product, className, tabIndex }) => {
   const { t } = useTranslation();
   const { isRTL, language } = useLanguage();
@@ -37,6 +42,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, className, ta
       <Link tabIndex={tabIndex} to={`/store/${product.id}`} className="group/photo relative w-full aspect-square overflow-hidden bg-stone-100 dark:bg-stone-900 block">
         <img
           src={mainImage}
+          width={600} height={600} decoding="async"
           alt={displayName}
           className="w-full h-full object-cover object-center group-hover/product:scale-105 transition-transform duration-500"
           loading="lazy"
@@ -94,14 +100,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, className, ta
         </div>
 
         {/* Pricing & Add to Cart Action */}
-        <div className="pt-4 mt-3 border-t border-[var(--border-subtle)] flex items-center justify-between gap-3">
-          <div className="flex flex-col min-w-0">
+        <div className="pt-4 mt-3 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-x-2 gap-y-3 px-1">
+          <div className="flex min-w-min flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <span className="text-base sm:text-lg font-bold text-burgundy-primary dark:text-cream whitespace-nowrap">
-              {formatPrice(product.price, language)}
+              <CardPrice value={formatPrice(product.price, language)} />
             </span>
             {hasDiscount && (
-              <span className="text-xs text-[var(--text-muted)] line-through -mt-0.5 whitespace-nowrap">
-                {formatPrice(product.originalPrice!, language)}
+              <span className="text-xs text-[var(--text-muted)] line-through whitespace-nowrap">
+                <CardPrice value={formatPrice(product.originalPrice!, language)} />
               </span>
             )}
           </div>

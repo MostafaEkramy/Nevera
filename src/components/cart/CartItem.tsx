@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { Trash2 } from 'lucide-react';
 import type { CartItem as CartItemType } from '@/types';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -11,6 +12,7 @@ export interface CartItemProps {
 }
 
 export const CartItem: React.FC<CartItemProps> = ({ item }) => {
+  const { t } = useTranslation();
   const { isRTL, language } = useLanguage();
   const { updateQuantity, removeItem } = useCart();
 
@@ -23,7 +25,7 @@ export const CartItem: React.FC<CartItemProps> = ({ item }) => {
       {/* Product Thumbnail + Info */}
       <div className="flex items-center gap-3 sm:gap-4 flex-1 min-w-[200px]">
         <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden bg-stone-100 dark:bg-stone-900 border border-[var(--border-subtle)] shrink-0">
-          <img src={image} alt={displayName} className="w-full h-full object-cover" />
+          <img width={80} height={80} decoding="async" src={image} alt={displayName} className="w-full h-full object-cover" />
         </div>
 
         {/* Product Info */}
@@ -37,7 +39,7 @@ export const CartItem: React.FC<CartItemProps> = ({ item }) => {
             </span>
             {product.stock <= 5 && (
               <span className="text-[10px] text-amber-600 dark:text-amber-400 font-medium">
-                Only {product.stock} left
+                {t('storefront.stock', { count: product.stock })}
               </span>
             )}
           </div>
@@ -62,7 +64,7 @@ export const CartItem: React.FC<CartItemProps> = ({ item }) => {
         <button
           onClick={() => removeItem(product.id)}
           className="p-1.5 rounded-lg text-stone-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
-          title="Remove"
+          aria-label={t('storefront.remove')}
         >
           <Trash2 className="w-4 h-4" />
         </button>

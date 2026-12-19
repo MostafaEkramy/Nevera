@@ -1,12 +1,11 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Mail, Lock, LogIn, Sparkles } from 'lucide-react';
+import { Mail, Lock, LogIn } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { validateEmail } from '@/utils/helpers';
 import Input from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
-import logoImg from '@/assets/logo.jpg';
 import toast from 'react-hot-toast';
 
 export const LoginPage: React.FC = () => {
@@ -20,7 +19,15 @@ export const LoginPage: React.FC = () => {
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
   const [loading, setLoading] = useState(false);
 
-  const from = (location.state as { from?: { pathname: string } })?.from?.pathname || '/';
+  const previous = location.state?.from?.pathname;
+  const from = typeof previous === 'string' && /^\/(?![\\/])/.test(previous) ? previous : '/';
+  const checkout = from === '/checkout' || from === '/cart';
+
+  React.useEffect(() => {
+    if (!checkout) return;
+    toast(t('storefront.checkoutLogin'), { id: 'checkout-login' });
+    return () => toast.remove('checkout-login');
+  }, [checkout, t]);
 
   const validate = () => {
     const errs: { email?: string; password?: string } = {};
@@ -59,7 +66,7 @@ export const LoginPage: React.FC = () => {
         {/* Brand Logo & Title */}
         <div className="text-center flex flex-col items-center">
           <div className="w-16 h-16 rounded-full overflow-hidden border-2 border-burgundy-primary p-0.5 bg-cream shadow-md mb-3">
-            <img src={logoImg} alt="NEVERA Logo" className="w-full h-full object-cover rounded-full" />
+            <img src="/nevera-icon.webp" width={160} height={160} alt="NEVERA" className="w-full h-full object-cover rounded-full" />
           </div>
           <h2 className="font-serif text-2xl sm:text-3xl font-bold text-[var(--text-primary)]">
             {t('auth.login.title')}
@@ -77,7 +84,8 @@ export const LoginPage: React.FC = () => {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             error={errors.email}
-            placeholder="name@example.com"
+            placeholder={t('auth.login.email')}
+            autoComplete="email"
             required
           />
 
@@ -88,7 +96,8 @@ export const LoginPage: React.FC = () => {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             error={errors.password}
-            placeholder="••••••••"
+            placeholder={t('auth.login.password')}
+            autoComplete="current-password"
             required
           />
 

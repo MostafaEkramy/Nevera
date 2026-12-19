@@ -30,7 +30,7 @@ const en = {
       title: 'Why Choose NEVERA',
       expertConsultations: {
         title: 'Expert Consultations',
-        desc: 'Connect with licensed pharmacists for personalized skincare advice via live video calls',
+        desc: 'Connect with licensed pharmacists for personalized skincare advice through a live audio consultation with an interactive 3D pharmacist avatar',
       },
       premiumProducts: {
         title: 'Premium Products',
@@ -66,7 +66,7 @@ const en = {
         },
         {
           title: 'Consult a Pharmacist',
-          desc: 'Book a live video consultation with a licensed pharmacist for expert advice',
+          desc: 'Book a live audio consultation with an interactive 3D pharmacist avatar',
         },
         {
           title: 'Get Your Routine',
@@ -107,7 +107,7 @@ const en = {
     consultation: {
       title: 'Expert Pharmacist Consultations',
       description:
-        'Connect with licensed pharmacists via live video for personalized skincare advice, product recommendations, and custom routines',
+        'Speak to a licensed pharmacist in a live audio consultation with an interactive 3D pharmacist avatar for personalized skincare advice, product recommendations, and custom routines',
       cta: 'Book Your Consultation',
     },
     skincareContent: {
@@ -221,7 +221,7 @@ const en = {
     title: 'Pharmacist Consultation',
     subtitle: 'Get Expert Skincare Advice',
     description:
-      'Connect with a licensed pharmacist via live video call for personalized skincare consultations, product recommendations, and custom routines',
+      'Join a live audio consultation with an interactive 3D pharmacist avatar for personalized skincare advice and product recommendations',
     howItWorks: 'How It Works',
     steps: [
       {
@@ -229,8 +229,8 @@ const en = {
         desc: 'Click the button to join the queue and wait for an available pharmacist',
       },
       {
-        title: 'Video Call',
-        desc: 'Connect via live video with a licensed pharmacist to discuss your skincare needs',
+        title: 'Audio consultation',
+        desc: 'Discuss your skincare needs in a live audio consultation with an interactive 3D pharmacist avatar',
       },
       {
         title: 'Get Recommendations',
@@ -326,7 +326,7 @@ const en = {
       items: [
         {
           q: 'How do I book a pharmacist consultation?',
-          a: 'Simply log in to your account, navigate to the Consultation page, and click "Start Consultation". You\'ll be connected with an available pharmacist via live video call.',
+          a: 'Sign in, choose “Call a Pharmacist” and send your request for a live audio consultation with an interactive 3D pharmacist avatar.',
         },
         {
           q: 'Are the pharmacists licensed?',
@@ -673,6 +673,102 @@ const en = {
     saveProfile: 'Save Profile',
     saved: 'Profile saved successfully',
     orderHistory: 'Order History',
+  },
+
+  shopUI: {
+    hero: "NEVERA • Clinical Haute Beauty",
+    store: "NEVERA Haute Collection",
+    consult: "Human Certified Skincare Consultations",
+    percent: "100%",
+    licensed: "Licensed Pharmacists",
+    authentic: "Authentic",
+    formulas: "Curated Formulations",
+    bilingual: "Bilingual",
+    languages: "English & العربية",
+    cartReview: "Review your selected beauty items before continuing to delivery",
+    clear: "Clear All",
+    tagline: "Haute Cosmetics",
+    menu: "Toggle navigation menu",
+    admin: "Admin Panel",
+    language: "عربي",
+    patient: "Patient information",
+    name: "Your name",
+    age: "Age",
+    problem: "What problem are you experiencing?",
+    send: "Send request",
+    cancel: "Cancel",
+    missing: "Page not found",
+    missingInfo: "We couldn’t find the page you requested.",
+    loading: "Loading NEVERA…",
+  },
+
+  legal: {
+    privacyIntro: "This policy explains how NEVERA uses information you choose to share through the store and consultations.",
+    accounts: "Accounts and orders",
+    accountText: "We use Firebase to authenticate accounts and store account, order and delivery details. We use your contact information and address to process orders and arrange delivery. Your browser stores your language preference and cart.",
+    consultations: "Consultation information",
+    consultText: "Your name, age, concern, session report and any referral help the assigned pharmacist and administrators manage your care. Audio requires microphone access. Share only information relevant to the consultation.",
+    verification: "Pharmacist verification",
+    verificationText: "We check identity and professional qualifications before granting pharmacist access. We have not set a document retention period. This form accepts no ID, syndicate card or licence files. Please do not send them by WhatsApp.",
+    followUp: "We’ll contact you to verify your credentials after you send the request in WhatsApp. This step does not create an account.",
+    consent: "I agree to NEVERA contacting me on WhatsApp for professional verification.",
+    request: "Request verification via WhatsApp",
+    requestText: "Please contact me about pharmacist verification at NEVERA.",
+    choices: "External services and your choices",
+    choicesText: "If you send us a message via WhatsApp, it shares your number and message with us under its own privacy policy. Contact us to ask about retention or request access, corrections or deletion of your records.",
+    termsIntro: "These terms cover use of the NEVERA store, accounts and pharmacist consultations. Please contact us with questions before placing an order.",
+    use: "Using your account",
+    useText: "Give accurate information, keep your sign-in details private and use only your own account. Pharmacist access requires verification and approval. Do not share other people’s private information.",
+    orders: "Orders and delivery",
+    orderText: "Review the selected items, quantities, total and delivery address before submitting an order. Availability may change. For questions about delivery, cancellation or returns, contact us with your order number.",
+    disclaimer: "Content and consultations are for guidance only and do not replace a consultation with a dermatologist.",
+  },
+
+  storefront: {
+    audio: "Live audio consultation with an interactive 3D pharmacist avatar",
+    collection: "Curated Haute Line",
+    standard: "The NEVERA Standard",
+    approach: "Where clinical pharmacology meets timeless Egyptian skincare",
+    clinical: "Clinical Insights",
+    distinction: "Core NEVERA Differentiator",
+    people: "Speak directly with a licensed pharmacist",
+    personal: "Personalized guidance for your skincare routine",
+    voice: "Voice + 3D Avatar",
+    realTime: "Real-time audio consultation",
+    queue: "Smart Queue Assignment",
+    active: "Active Service",
+    steps: "Four effortless steps to healthy, radiant skin guided by licensed professionals",
+    experiences: "Real customer experiences with NEVERA products and consultations",
+    show: "Show password",
+    hide: "Hide password",
+    checkoutLogin: "Please sign in to continue to checkout. Your cart is saved.",
+    missingProduct: "Product not found",
+    back: "Back to store",
+    copied: "Link copied to clipboard",
+    genuine: "100% Genuine Formula",
+    approved: "Dermatologist Approved",
+    stock: "Only {{count}} left",
+    remove: "Remove item",
+    increase: "Increase quantity",
+    decrease: "Decrease quantity",
+    search: "Search products",
+    clearSearch: "Clear search",
+    filters: "Toggle filters",
+  },
+
+  shopDetail: {
+    formula: "Clinical Formulation",
+    available: "{{count}} available",
+    share: "Share",
+    delivery: "Complete your delivery details to dispatch your order",
+    address: "Street address, building, apartment",
+    notice: "Review and confirm your order on dispatch. NEVERA does not take payment online.",
+    administrator: "Administrator",
+    pharmacist: "Pharmacist",
+  },
+
+  catalog: {
+    unavailable: "We couldn’t load the product information. Please try again.",
   },
 
   common: {

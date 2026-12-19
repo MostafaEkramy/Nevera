@@ -1,29 +1,32 @@
+import { useTranslation } from 'react-i18next';
 import React, { Suspense, lazy } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import MainLayout from '@/layouts/MainLayout';
-import DashboardLayout from '@/layouts/DashboardLayout';
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import PharmacistIncomingCallListener from '@/components/consultation/PharmacistIncomingCallListener';
 import PharmacistPresenceTracker from '@/components/consultation/PharmacistPresenceTracker';
 
-// Core Pages (Eagerly loaded for instant responsiveness)
+// Load the storefront first. Other screens are requested on navigation.
 import HomePage from '@/pages/HomePage';
-import StorePage from '@/pages/StorePage';
-import ProductPage from '@/pages/ProductPage';
-import CartPage from '@/pages/CartPage';
-import ContactPage from '@/pages/ContactPage';
-import LoginPage from '@/pages/LoginPage';
-import RegisterPage from '@/pages/RegisterPage';
-import ForgotPasswordPage from '@/pages/ForgotPasswordPage';
-import UnauthorizedPage from '@/pages/UnauthorizedPage';
-import NotFoundPage from '@/pages/NotFoundPage';
+const DashboardLayout = lazy(() => import('@/layouts/DashboardLayout'));
+const StorePage = lazy(() => import('@/pages/StorePage'));
+const ProductPage = lazy(() => import('@/pages/ProductPage'));
+const CartPage = lazy(() => import('@/pages/CartPage'));
+const ContactPage = lazy(() => import('@/pages/ContactPage'));
+const LoginPage = lazy(() => import('@/pages/LoginPage'));
+const RegisterPage = lazy(() => import('@/pages/RegisterPage'));
+const ForgotPasswordPage = lazy(() => import('@/pages/ForgotPasswordPage'));
+const UnauthorizedPage = lazy(() => import('@/pages/UnauthorizedPage'));
+const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'));
+
+const LegalPage = lazy(() => import('@/pages/LegalPage'));
 
 // Customer Protected Pages
-import CheckoutPage from '@/pages/CheckoutPage';
-import OrdersPage from '@/pages/OrdersPage';
-import OrderDetailPage from '@/pages/OrderDetailPage';
-import ProfilePage from '@/pages/ProfilePage';
+const CheckoutPage = lazy(() => import('@/pages/CheckoutPage'));
+const OrdersPage = lazy(() => import('@/pages/OrdersPage'));
+const OrderDetailPage = lazy(() => import('@/pages/OrderDetailPage'));
+const ProfilePage = lazy(() => import('@/pages/ProfilePage'));
 
 // Pharmacist Portal (Lazy loaded)
 const PharmacistDashboard = lazy(() => import('@/pages/pharmacist/PharmacistDashboard'));
@@ -46,8 +49,9 @@ const ConsultationsManagement = lazy(() => import('@/pages/admin/ConsultationsMa
 const DoctorsManagement = lazy(() => import('@/pages/admin/DoctorsManagement'));
 
 export const App: React.FC = () => {
+  const { t } = useTranslation();
   return (
-    <Suspense fallback={<LoadingSpinner fullScreen message="Loading NEVERA..." />}>
+    <Suspense fallback={<LoadingSpinner fullScreen message={t('shopUI.loading')} />}>
       <PharmacistIncomingCallListener />
       <PharmacistPresenceTracker />
       <Routes>
@@ -59,6 +63,10 @@ export const App: React.FC = () => {
           <Route path="/cart" element={<CartPage />} />
           <Route path="/consultation" element={<ConsultationPage />} />
           <Route path="/contact" element={<ContactPage />} />
+
+          <Route path="/privacy" element={<LegalPage page="privacy" />} />
+          <Route path="/terms" element={<LegalPage page="terms" />} />
+          <Route path="*" element={<NotFoundPage />} />
 
           {/* Customer Authenticated Protected Routes */}
           <Route
@@ -137,9 +145,6 @@ export const App: React.FC = () => {
           <Route path="consultations" element={<ConsultationsManagement />} />
           <Route path="doctors" element={<DoctorsManagement />} />
         </Route>
-
-        {/* 404 Catch-All */}
-        <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </Suspense>
   );

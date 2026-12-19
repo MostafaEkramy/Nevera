@@ -30,7 +30,7 @@ export const TestimonialsSection: React.FC = () => {
           {t('home.testimonials.title')}
         </h2>
         <p className="text-sm text-[var(--text-muted)]">
-          Real customer experiences with NEVERA products and consultations
+          {t('storefront.experiences')}
         </p>
       </div>
 

@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 
 type Language = 'en' | 'ar';
@@ -16,31 +17,33 @@ const LANG_STORAGE_KEY = 'nevera-lang';
 
 export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { i18n } = useTranslation();
-  const [language, setLanguageState] = useState<Language>(() => {
-    const saved = localStorage.getItem(LANG_STORAGE_KEY) as Language | null;
-    if (saved === 'en' || saved === 'ar') {
-      return saved;
-    }
-    const browser = navigator.language.toLowerCase();
-    return browser.startsWith('ar') ? 'ar' : 'en';
-  });
-
+  const location = useLocation();
+  const navigate = useNavigate();
+  const requested = new URLSearchParams(location.search).get('lang');
+  const language: Language = requested === 'en' || requested === 'ar'
+    ? requested
+    : i18n.resolvedLanguage === 'ar' ? 'ar' : 'en';
   const isRTL = language === 'ar';
 
   useEffect(() => {
-    i18n.changeLanguage(language);
+    if (i18n.resolvedLanguage !== language) void i18n.changeLanguage(language);
     document.documentElement.lang = language;
     document.documentElement.dir = isRTL ? 'rtl' : 'ltr';
     localStorage.setItem(LANG_STORAGE_KEY, language);
   }, [language, i18n, isRTL]);
 
-  const toggleLanguage = () => {
-    setLanguageState((prev) => (prev === 'en' ? 'ar' : 'en'));
+  const setLanguage = (lang: Language) => {
+    if (requested === null) {
+      void i18n.changeLanguage(lang);
+    } else {
+      const params = new URLSearchParams(location.search);
+      params.set('lang', lang);
+      navigate({ pathname: location.pathname, search: params.toString(), hash: location.hash },
+        { replace: true, state: location.state });
+    }
   };
 
-  const setLanguage = (lang: Language) => {
-    setLanguageState(lang);
-  };
+  const toggleLanguage = () => setLanguage(isRTL ? 'en' : 'ar');
 
   return (
     <LanguageContext.Provider value={{ language, toggleLanguage, setLanguage, isRTL }}>

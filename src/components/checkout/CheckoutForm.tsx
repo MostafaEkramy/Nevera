@@ -87,7 +87,7 @@ export const CheckoutForm: React.FC<CheckoutFormProps> = ({ onSubmit, loading = 
           value={formData.fullName}
           onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
           error={errors.fullName}
-          placeholder="Your Name"
+          placeholder={t('checkout.fullName')}
         />
 
         <Input
@@ -109,7 +109,7 @@ export const CheckoutForm: React.FC<CheckoutFormProps> = ({ onSubmit, loading = 
             value={formData.address}
             onChange={(e) => setFormData({ ...formData, address: e.target.value })}
             error={errors.address}
-            placeholder="Street address, building, apartment"
+            placeholder={t('shopDetail.address')}
           />
         </div>
 
@@ -119,7 +119,7 @@ export const CheckoutForm: React.FC<CheckoutFormProps> = ({ onSubmit, loading = 
           value={formData.city}
           onChange={(e) => setFormData({ ...formData, city: e.target.value })}
           error={errors.city}
-          placeholder="e.g. Riyadh"
+          placeholder={t('checkout.city')}
         />
       </div>
 
@@ -136,7 +136,7 @@ export const CheckoutForm: React.FC<CheckoutFormProps> = ({ onSubmit, loading = 
       <div className="p-4 rounded-xl bg-stone-50 dark:bg-stone-900 border border-stone-200 dark:border-stone-800 text-xs text-[var(--text-secondary)] flex items-start gap-3">
         <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
         <span>
-          NEVERA operates on a verified direct delivery fulfillment model. You will review and confirm this order upon dispatch. No online payment processing is charged.
+          {t('shopDetail.notice')}
         </span>
       </div>
 

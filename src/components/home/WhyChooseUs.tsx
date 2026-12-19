@@ -12,14 +12,14 @@ export const WhyChooseUs: React.FC = () => {
         <div className="space-y-3 max-w-2xl">
           <span className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.22em] text-burgundy-muted dark:text-burgundy-rose">
             <span className="h-px w-8 bg-burgundy-rose" />
-            The NEVERA Standard
+            {t('storefront.standard')}
           </span>
           <h2 className="font-serif text-4xl sm:text-5xl lg:text-6xl font-bold text-[var(--text-primary)] tracking-tight leading-[1.05]">
             {t('home.features.title')}
           </h2>
         </div>
         <p className="text-sm sm:text-base text-[var(--text-muted)] max-w-sm lg:text-end">
-          Where clinical pharmacology meets timeless Egyptian skincare
+          {t('storefront.approach')}
         </p>
       </div>
 

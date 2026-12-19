@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Video, Sparkles, CheckCircle2, AudioLines } from 'lucide-react';
+import { PhoneCall, Sparkles, CheckCircle2, AudioLines } from 'lucide-react';
 import Button from '@/components/ui/Button';
 
 export const ConsultationIntro: React.FC = () => {
@@ -18,7 +18,7 @@ export const ConsultationIntro: React.FC = () => {
           <div className="lg:col-span-7 flex flex-col gap-5 sm:gap-6">
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 backdrop-blur-md text-xs font-semibold text-blush border border-white/15 w-fit">
               <Sparkles className="w-3.5 h-3.5" />
-              <span>Core NEVERA Differentiator</span>
+              <span>{t('storefront.distinction')}</span>
             </div>
 
             <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-cream leading-[1.15]">
@@ -32,15 +32,15 @@ export const ConsultationIntro: React.FC = () => {
             <ul className="flex flex-col gap-3 text-xs sm:text-sm text-cream/90 pt-1">
               <li className="flex items-center gap-3">
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>100% Real human licensed pharmacists — never automated medical chatbots</span>
+                <span>{t('storefront.people')}</span>
               </li>
               <li className="flex items-center gap-3">
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>Live audio consultation paired with interactive 3D Pharmacist Avatar</span>
+                <span>{t('storefront.audio')}</span>
               </li>
               <li className="flex items-center gap-3">
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>Personalized skincare routine created directly into your profile</span>
+                <span>{t('storefront.personal')}</span>
               </li>
             </ul>
 
@@ -49,7 +49,7 @@ export const ConsultationIntro: React.FC = () => {
                 <Button
                   size="lg"
                   variant="cream"
-                  icon={Video}
+                  icon={PhoneCall}
                   style={{ color: '#4A002D', backgroundColor: '#FFF9F0' }}
                   className="btn-cream rounded-2xl !bg-[#FFF9F0] !text-[#4A002D] hover:!bg-white font-bold px-8 shadow-xl"
                 >
@@ -64,22 +64,22 @@ export const ConsultationIntro: React.FC = () => {
             <div className="w-full max-w-sm rounded-3xl bg-black/25 backdrop-blur-xl border border-white/20 p-5 sm:p-6 flex flex-col gap-4 shadow-2xl">
               <div className="w-full aspect-[4/3] rounded-2xl bg-gradient-to-tr from-burgundy-deep via-burgundy-primary to-burgundy-wine overflow-hidden relative flex flex-col items-center justify-center border border-white/15 gap-4">
                 <div className="w-20 h-20 rounded-full bg-cream/10 border-2 border-cream/35 flex items-center justify-center shadow-lg">
-                  <Video className="w-8 h-8 text-cream" />
+                  <PhoneCall className="w-8 h-8 text-cream" />
                 </div>
                 <div className="flex items-center gap-1.5 text-blush/90">
                   <AudioLines className="w-5 h-5 animate-pulse" />
-                  <span className="text-xs font-medium tracking-wide">HD Voice + 3D Avatar</span>
+                  <span className="text-xs font-medium tracking-wide">{t('storefront.voice')}</span>
                 </div>
                 <div className="absolute bottom-3 start-3 px-3 py-1 rounded-full bg-black/55 backdrop-blur-md text-[10px] text-cream flex items-center gap-1.5 border border-white/15">
                   <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                  <span>Real-time WebRTC Consultation</span>
+                  <span>{t('storefront.realTime')}</span>
                 </div>
               </div>
 
               <div className="flex items-center justify-between text-xs text-blush/90 pt-1">
-                <span className="font-serif font-semibold">Smart Queue Assignment</span>
+                <span className="font-serif font-semibold">{t('storefront.queue')}</span>
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold text-[11px] border border-emerald-400/25">
-                  Active Service
+                  {t('storefront.active')}
                 </span>
               </div>
             </div>

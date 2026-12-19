@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import {
-  Video,
+  PhoneCall,
   Calendar,
   Sparkles,
   ClipboardList,
@@ -221,7 +221,7 @@ export const PharmacistDashboard: React.FC = () => {
         <StatsCard
           label={t('pharmacist.dashboard.totalConsultations')}
           value={consultations.length}
-          icon={Video}
+          icon={PhoneCall}
           color="emerald"
         />
         <StatsCard
@@ -240,12 +240,12 @@ export const PharmacistDashboard: React.FC = () => {
               {t('pharmacist.sidebar.consultationRoom')}
             </h3>
             <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-              Open the WebRTC video/audio consultation interface to manage live patient cases with your 3D avatar.
+              {t('storefront.audio')}
             </p>
           </div>
           <Button
             onClick={() => navigate('/pharmacist/consultation')}
-            icon={Video}
+            icon={PhoneCall}
             className="w-fit"
           >
             Launch Room
