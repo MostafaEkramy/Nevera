@@ -72,9 +72,9 @@ export const routeCopy = {
     en: ['Consultation history', 'Review your completed sessions and reports.'],
     ar: ['سجل الاستشارات', 'راجع الجلسات المكتملة وتقاريرك.'],
   },
-  '/pharmacist/routines': {
-    en: ['Skincare routines', 'Create and assign personalized skincare routines.'],
-    ar: ['روتين العناية بالبشرة', 'أنشئ روتينًا مخصصًا للعناية بالبشرة وعيّنه للمستخدم.'],
+  '/pharmacist/reports': {
+    en: ['My session reports', 'Complete outstanding reports and review reports sent to the admin.'],
+    ar: ['تقارير جلساتي', 'أكمل التقارير المطلوبة وراجع ما أرسلته للإدارة.'],
   },
   '/pharmacist/profile': {
     en: ['Pharmacist profile', 'View and manage professional details.'],

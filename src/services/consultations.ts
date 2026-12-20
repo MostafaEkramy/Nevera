@@ -2,8 +2,8 @@ import {
   collection,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
-  setDoc,
   writeBatch,
   updateDoc,
   runTransaction,
@@ -20,6 +20,7 @@ import {
 } from 'firebase/firestore';
 import { get as getRealtimeValue, onValue, ref as databaseRef } from 'firebase/database';
 import { auth, db, realtimeDb } from './firebase';
+import { canRateConsultation, isStarRating } from '@/utils/consultationRating';
 import type {
   Consultation,
   ConsultationIntake,
@@ -223,13 +224,29 @@ export async function tryClaimWaitingConsultation(
   }
 }
 
+export async function getConsultationIntake(consultationId: string) {
+  const snapshot = await getDoc(doc(db, 'consultationPrivateData', consultationId));
+  return snapshot.data()?.customerIntake as ConsultationIntake | undefined;
+}
+
 export async function savePharmacistReport(
   consultationId: string,
-  report: Pick<NonNullable<Consultation['pharmacistReport']>, 'problem' | 'treatment'>
+  report: Pick<NonNullable<Consultation['pharmacistReport']>, 'problem' | 'treatment'>,
+  previous?: Consultation['pharmacistReport']
 ): Promise<void> {
-  await updateDoc(doc(db, 'consultations', consultationId), {
-    pharmacistReport: { ...report, updatedAt: new Date().toISOString() },
-    updatedAt: serverTimestamp(),
+  const ref = doc(db, 'consultations', consultationId);
+  await runTransaction(db, async tx => {
+    const session = (await tx.get(ref)).data() as Consultation | undefined;
+    if (!session || session.pharmacistId !== auth.currentUser?.uid || session.status !== 'ended') {
+      throw new Error('Consultation unavailable');
+    }
+    const current = session.pharmacistReport;
+    if (current?.updatedAt !== previous?.updatedAt || current?.problem !== previous?.problem ||
+      current?.treatment !== previous?.treatment) throw new Error('Report already updated');
+    tx.update(ref, {
+      pharmacistReport: { ...report, updatedAt: new Date().toISOString() },
+      updatedAt: serverTimestamp(),
+    });
   });
 }
 
@@ -323,28 +340,54 @@ export async function endConsultation(
   notes?: string
 ): Promise<void> {
   const consultRef = doc(db, 'consultations', consultationId);
-  const consultSnap = await getDoc(consultRef);
-
-  const updatePayload: Record<string, unknown> = {
-    status: 'ended',
-    endedAt: new Date().toISOString(),
-    duration: durationSeconds,
-    updatedAt: serverTimestamp(),
-  };
-  if (notes !== undefined) {
-    updatePayload.notes = notes;
-  }
-
-  await updateDoc(consultRef, updatePayload);
+  // Both participants may hang up together. Keep the first completed record.
+  const pharmacistId = await runTransaction(db, async tx => {
+    const session = (await tx.get(consultRef)).data() as Consultation | undefined;
+    if (!session || !['inCall', 'accepted', 'ended'].includes(session.status)) {
+      throw new Error('Consultation is not active');
+    }
+    if (session.status !== 'ended') {
+      tx.update(consultRef, {
+        status: 'ended',
+        endedAt: new Date().toISOString(),
+        duration: durationSeconds,
+        updatedAt: serverTimestamp(),
+        ...(notes === undefined ? {} : { notes }),
+      });
+    }
+    return session.pharmacistId;
+  }).catch(async error => {
+    // Rules may reject the second hang-up before the SDK retries its transaction.
+    // Only accept a confirmed completion of this participant's own call.
+    if (error?.code !== 'permission-denied') throw error;
+    const saved = (await getDocFromServer(consultRef)).data() as Consultation | undefined;
+    const uid = auth.currentUser?.uid;
+    if (!uid || saved?.status !== 'ended' ||
+        (saved.customerId !== uid && saved.pharmacistId !== uid)) throw error;
+    return saved.pharmacistId;
+  });
 
   // Mark the pharmacist available only after the consultation is ended, and
   // only when this browser belongs to the assigned pharmacist.
-  const pharmacistId = consultSnap.exists() ? String(consultSnap.data().pharmacistId || '') : '';
   if (pharmacistId && auth.currentUser?.uid === pharmacistId) {
     await setPharmacistAvailability(pharmacistId, 'available').catch((error) => {
       console.warn('Could not restore pharmacist availability:', error);
     });
   }
+}
+
+export async function rateConsultation(consultationId: string, stars: number) {
+  const userId = auth.currentUser?.uid;
+  if (!userId || !isStarRating(stars)) throw new Error('Invalid rating');
+  const ref = doc(db, 'consultations', consultationId);
+  return runTransaction(db, async tx => {
+    const session = (await tx.get(ref)).data() as Consultation | undefined;
+    if (!session || session.customerId !== userId) throw new Error('Consultation unavailable');
+    if (isStarRating(session.patientRating)) return 'alreadyRated';
+    if (!canRateConsultation(session, userId)) throw new Error('Consultation cannot be rated');
+    tx.update(ref, { patientRating: stars });
+    return 'submitted';
+  });
 }
 
 export async function addConsultationNotes(
@@ -416,10 +459,10 @@ export function subscribeToConsultation(
 
 export function subscribeToPharmacistIncoming(
   pharmacistId: string,
-  onIncoming: (consultation: Consultation | null) => void
+  onIncoming: (consultation: Consultation | null) => void,
+  onSessions?: (sessions: Consultation[] | null) => void
 ): Unsubscribe {
-  // Both equality filters are needed so Firestore Rules can prove the
-  // pharmacist is assigned to every result; Rules are not query filters.
+  // Reuse the assigned sessions already read here for the live dashboard totals.
   const q = query(
     collection(db, 'consultations'),
     where('pharmacistId', '==', pharmacistId)
@@ -427,8 +470,9 @@ export function subscribeToPharmacistIncoming(
   return onSnapshot(
     q,
     (snap) => {
-      const latest = snap.docs
-        .map((d) => ({ id: d.id, ...(d.data() as Omit<Consultation, 'id'>) }))
+      const sessions = snap.docs.map(d => ({ ...d.data(), id: d.id } as Consultation));
+      onSessions?.(sessions);
+      const latest = sessions
         .filter((c) => c.status === 'ringing')
         .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime())[0];
 
@@ -453,6 +497,7 @@ export function subscribeToPharmacistIncoming(
     },
     (err) => {
       console.error('Pharmacist incoming call listener error:', err);
+      onSessions?.(null);
       onIncoming(null);
     }
   );
@@ -604,6 +649,7 @@ export async function deleteConsultation(session: Consultation): Promise<boolean
     const current = snapshot.data() as Consultation | undefined;
     if (!current || !canDeleteConsultation(current.status) || current.status !== session.status ||
         current.customerId !== session.customerId || current.notes !== session.notes ||
+        current.patientRating !== session.patientRating ||
         current.pharmacistReport?.updatedAt !== session.pharmacistReport?.updatedAt ||
         current.pharmacistReport?.problem !== session.pharmacistReport?.problem ||
         current.pharmacistReport?.treatment !== session.pharmacistReport?.treatment) {
@@ -665,13 +711,14 @@ export function subscribeToAdminConsultations(
 // without downloading every private intake again on each update.
 export function subscribeToPharmacistHistory(
   pharmacistId: string,
-  onUpdate: (sessions: Consultation[]) => void
+  onUpdate: (sessions: Consultation[]) => void,
+  onError: () => void
 ): Unsubscribe {
   const sessions = query(collection(db, 'consultations'), where('pharmacistId', '==', pharmacistId));
   return onSnapshot(sessions, snapshot => {
     const rows = snapshot.docs.map(entry => ({ ...entry.data(), id: entry.id }) as Consultation);
     onUpdate(rows.sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt)));
-  }, () => onUpdate([]));
+  }, onError);
 }
 
 export async function getConsultationHistory(
@@ -708,23 +755,7 @@ export async function getConsultationHistory(
   }
 }
 
-// Skincare routine management
-export async function createSkincareRoutine(
-  routineData: Omit<SkincareRoutine, 'id' | 'createdAt'>
-): Promise<string> {
-  const routineRef = doc(collection(db, 'skincareRoutines'));
-  const now = new Date().toISOString();
-
-  await setDoc(routineRef, {
-    ...routineData,
-    id: routineRef.id,
-    createdAt: now,
-    updatedAt: serverTimestamp(),
-  });
-
-  return routineRef.id;
-}
-
+// Keep existing patient plans readable after retiring the pharmacist builder.
 export async function getCustomerRoutines(customerId: string): Promise<SkincareRoutine[]> {
   try {
     const q = query(collection(db, 'skincareRoutines'), where('customerId', '==', customerId));

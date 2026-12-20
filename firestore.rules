@@ -293,83 +293,87 @@ service cloud.firestore {
         request.resource.data.createdAt is timestamp &&
         request.resource.data.updatedAt is timestamp;
 
-      // Field-restricted updates per role and call lifecycle
-      allow update: if isAdmin() || (
-        isAuthenticated() && (
-          // Customers may cancel their own request or end their own active call.
-          (resource.data.customerId == request.auth.uid && (
-            (resource.data.status == 'ringing' &&
-             request.time > resource.data.updatedAt + duration.value(45, 's') &&
-             request.resource.data.status == 'waiting' &&
-             request.resource.data.pharmacistId == '' &&
-             request.resource.data.pharmacistName == '' &&
-             request.resource.data.rejectedBy is list &&
-             request.resource.data.rejectedBy.hasAny([resource.data.pharmacistId]) &&
-             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pharmacistId', 'pharmacistName', 'status', 'rejectedBy', 'updatedAt'])) ||
-            (resource.data.status in ['waiting', 'ringing'] &&
-             request.resource.data.status == 'cancelled' &&
-             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
-            (resource.data.status == 'inCall' &&
-             request.resource.data.status == 'ended' &&
-             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'endedAt', 'duration', 'updatedAt']))
-          )) ||
-          // An approved pharmacist claims from the waiting queue. All writes
-          // occur in one transaction; a customer cannot choose or lock a pharmacist.
-          (isApprovedPharmacist() &&
-           resource.data.status == 'waiting' &&
-           request.resource.data.status == 'ringing' &&
-           request.resource.data.pharmacistId == request.auth.uid &&
-           getAfter(/databases/$(database)/documents/pharmacistProfiles/$(request.auth.uid)).data.availability == 'busy' &&
-           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pharmacistId', 'pharmacistName', 'status', 'updatedAt'])) ||
-          // Assigned pharmacist can accept or reject a ring, end a call, or save a report.
-          (isApprovedPharmacist() &&
-           resource.data.pharmacistId == request.auth.uid &&
-           resource.data.status == 'ringing' &&
-           request.resource.data.status == 'inCall' &&
-           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'startedAt', 'pharmacistId', 'pharmacistName', 'updatedAt'])) ||
-          (isApprovedPharmacist() &&
-           resource.data.pharmacistId == request.auth.uid &&
-           resource.data.status == 'ringing' &&
-           request.resource.data.status == 'waiting' &&
-           request.resource.data.pharmacistId == '' &&
-           request.resource.data.pharmacistName == '' &&
-           request.resource.data.rejectedBy is list &&
-           request.resource.data.rejectedBy.hasAny([request.auth.uid]) &&
-           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'pharmacistId', 'pharmacistName', 'rejectedBy', 'updatedAt'])) ||
-          (isApprovedPharmacist() &&
-           resource.data.pharmacistId == request.auth.uid &&
-           resource.data.status in ['inCall', 'accepted'] &&
-           request.resource.data.status == 'ended' &&
-           request.resource.data.notes is string && request.resource.data.notes.size() <= 5000 &&
-           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'endedAt', 'duration', 'notes', 'updatedAt'])) ||
-          (isApprovedPharmacist() &&
-           resource.data.pharmacistId == request.auth.uid &&
-           resource.data.status in ['inCall', 'ended'] &&
-           request.resource.data.notes is string &&
-           request.resource.data.notes.size() <= 5000 &&
-           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['notes', 'updatedAt'])) ||
-          // Assigned pharmacist can add or update the after-call clinical report.
-          (isApprovedPharmacist() &&
-           resource.data.pharmacistId == request.auth.uid &&
-           resource.data.status in ['inCall', 'ended'] &&
-           request.resource.data.pharmacistReport is map &&
-           request.resource.data.pharmacistReport.keys().hasOnly(['problem', 'treatment', 'updatedAt']) &&
-           request.resource.data.pharmacistReport.problem is string &&
-           request.resource.data.pharmacistReport.problem.size() > 0 &&
-           request.resource.data.pharmacistReport.problem.size() <= 5000 &&
-           request.resource.data.pharmacistReport.treatment is string &&
-           request.resource.data.pharmacistReport.treatment.size() > 0 &&
-           request.resource.data.pharmacistReport.treatment.size() <= 5000 &&
-           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pharmacistReport', 'updatedAt'])) ||
-          (isApprovedPharmacist() &&
-           resource.data.pharmacistId == request.auth.uid &&
-           resource.data.status == 'ended' &&
-           !resource.data.keys().hasAny(['doctorAppointmentId']) &&
-           request.resource.data.doctorAppointmentId is string &&
-           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['doctorAppointmentId', 'updatedAt']) &&
-           getAfter(/databases/$(database)/documents/doctorAppointments/$(request.resource.data.doctorAppointmentId)).data.pharmacistId == request.auth.uid &&
-           getAfter(/databases/$(database)/documents/doctorAppointments/$(request.resource.data.doctorAppointmentId)).data.consultationId == consultationId)
-        )
+      // Only the patient can add a score, once, to their own completed consultation.
+      // This also applies when an administrator participates as the patient.
+      allow update: if isOwner(resource.data.customerId) &&
+        resource.data.status == 'ended' &&
+        resource.data.pharmacistId is string &&
+        resource.data.pharmacistId.size() > 0 &&
+        resource.data.pharmacistId != request.auth.uid &&
+        !resource.data.keys().hasAny(['patientRating']) &&
+        request.resource.data.get('patientRating', null) is int &&
+        request.resource.data.patientRating >= 1 &&
+        request.resource.data.patientRating <= 5 &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['patientRating']);
+
+      allow update: if isAdmin() &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['patientRating']);
+
+      // Customers may cancel their own request or end their own active call.
+      allow update: if isOwner(resource.data.customerId) && (
+        (resource.data.status == 'ringing' &&
+         request.time > resource.data.updatedAt + duration.value(45, 's') &&
+         request.resource.data.status == 'waiting' &&
+         request.resource.data.pharmacistId == '' &&
+         request.resource.data.pharmacistName == '' &&
+         request.resource.data.rejectedBy is list &&
+         request.resource.data.rejectedBy.hasAny([resource.data.pharmacistId]) &&
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pharmacistId', 'pharmacistName', 'status', 'rejectedBy', 'updatedAt'])) ||
+        (resource.data.status in ['waiting', 'ringing'] &&
+         request.resource.data.status == 'cancelled' &&
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+        (resource.data.status == 'inCall' &&
+         request.resource.data.status == 'ended' &&
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'endedAt', 'duration', 'updatedAt']))
+      );
+
+      // The approved pharmacist claims a waiting session and becomes busy atomically.
+      allow update: if isApprovedPharmacist() &&
+        resource.data.status == 'waiting' &&
+        request.resource.data.status == 'ringing' &&
+        request.resource.data.pharmacistId == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/pharmacistProfiles/$(request.auth.uid)).data.availability == 'busy' &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pharmacistId', 'pharmacistName', 'status', 'updatedAt']);
+
+      // Check approval only once across lifecycle, notes, reports and referral writes.
+      allow update: if isApprovedPharmacist() && resource.data.pharmacistId == request.auth.uid && (
+        (resource.data.status == 'ringing' &&
+         request.resource.data.status == 'inCall' &&
+         request.resource.data.pharmacistId == request.auth.uid &&
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'startedAt', 'pharmacistId', 'pharmacistName', 'updatedAt'])) ||
+        (resource.data.status == 'ringing' &&
+         request.resource.data.status == 'waiting' &&
+         request.resource.data.pharmacistId == '' &&
+         request.resource.data.pharmacistName == '' &&
+         request.resource.data.rejectedBy is list &&
+         request.resource.data.rejectedBy.hasAny([request.auth.uid]) &&
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'pharmacistId', 'pharmacistName', 'rejectedBy', 'updatedAt'])) ||
+        (resource.data.status in ['inCall', 'accepted'] &&
+         request.resource.data.status == 'ended' &&
+         request.resource.data.notes is string && request.resource.data.notes.size() <= 5000 &&
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'endedAt', 'duration', 'notes', 'updatedAt'])) ||
+        (resource.data.status in ['inCall', 'ended'] &&
+         request.resource.data.notes is string &&
+         request.resource.data.notes.size() <= 5000 &&
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['notes', 'updatedAt'])) ||
+        // Assigned pharmacist can add or update the after-call clinical report.
+        (resource.data.status == 'ended' &&
+         request.resource.data.get('pharmacistReport', null) is map &&
+         request.resource.data.pharmacistReport.keys().hasOnly(['problem', 'treatment', 'updatedAt']) &&
+         request.resource.data.pharmacistReport.updatedAt is string &&
+         request.resource.data.pharmacistReport.problem is string &&
+         request.resource.data.pharmacistReport.problem.size() > 0 &&
+         request.resource.data.pharmacistReport.problem.size() <= 5000 &&
+         request.resource.data.pharmacistReport.treatment is string &&
+         request.resource.data.pharmacistReport.treatment.size() > 0 &&
+         request.resource.data.pharmacistReport.treatment.size() <= 5000 &&
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pharmacistReport', 'updatedAt'])) ||
+        (resource.data.status == 'ended' &&
+         !resource.data.keys().hasAny(['doctorAppointmentId']) &&
+         request.resource.data.get('doctorAppointmentId', null) is string &&
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['doctorAppointmentId', 'updatedAt']) &&
+         getAfter(/databases/$(database)/documents/doctorAppointments/$(request.resource.data.doctorAppointmentId)).data.pharmacistId == request.auth.uid &&
+         getAfter(/databases/$(database)/documents/doctorAppointments/$(request.resource.data.doctorAppointmentId)).data.consultationId == consultationId)
       );
       allow delete: if isAdmin();
     }

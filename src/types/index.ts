@@ -205,6 +205,7 @@ export interface Consultation {
   customerSkinSummary?: CustomerSkinSummary;
   customerIntake?: ConsultationIntake;
   pharmacistReport?: PharmacistConsultationReport;
+  patientRating?: number;
   doctorAppointmentId?: string;
   pharmacistId: string;
   pharmacistName: string;

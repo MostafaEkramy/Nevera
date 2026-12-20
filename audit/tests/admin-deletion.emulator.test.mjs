@@ -27,7 +27,7 @@ async function client(t, role = 'admin') {
       role, disabled: false, phone: '', photoURL: '',
     });
   }
-  const vite = await appModules(t, app);
+  const vite = await appModules(t, app, uid);
   return { db, uid, service: name => vite.ssrLoadModule('/src/services/' + name + '.ts') };
 }
 
@@ -46,21 +46,32 @@ test('session deletion removes both histories, intake, report and signaling but 
   await setDoc(doc(db, 'pharmacistProfiles', pharmacist.uid), {
     userId: pharmacist.uid, status: 'approved', availability: 'offline',
   });
-  const id = await (await patient.service('consultations')).requestConsultation(patient.uid, undefined, intake);
+  const customer = await patient.service('consultations');
+  const id = await customer.requestConsultation(patient.uid, undefined, intake);
   const session = doc(db, 'consultations', id);
   const privateData = doc(db, 'consultationPrivateData', id);
   const signaling = doc(db, 'callSignaling', id);
-  await updateDoc(session, { pharmacistId: pharmacist.uid, status: 'ended', notes: 'Example notes' });
+  await updateDoc(session, { pharmacistId: pharmacist.uid, status: 'inCall', notes: 'Example notes' });
+  await Promise.all([customer.endConsultation(id, 62), pharmacy.endConsultation(id, 61)]);
   await setDoc(signaling, { consultationId: id, status: 'ended' });
   const stale = (await getDocFromServer(session)).data();
+  assert.equal(stale.status, 'ended');
+  assert.ok([61, 62].includes(stale.duration));
   await pharmacy.savePharmacistReport(id, { problem: 'Example', treatment: 'Example' });
   assert.equal(await api.deleteConsultation(stale), false);
+  const beforeRating = (await getDocFromServer(session)).data();
+  assert.equal(await customer.rateConsultation(id, 5), 'submitted');
+  assert.equal(await customer.rateConsultation(id, 1), 'alreadyRated');
+  assert.equal(await api.deleteConsultation(beforeRating), false);
+  await assert.rejects(pharmacy.savePharmacistReport(id, { problem: 'Stale', treatment: 'Stale' }), /already updated/);
   const doctor = { id: randomUUID(), name: 'Doctor', specialty: 'Test', active: true };
   await adminApi.saveDoctor(doctor, doctor.id);
   const bookingId = await pharmacy.bookDoctorReferral(stale, pharmacist.uid, 'Example', doctor, 'Example', '2030-02-03T09:00');
   const booking = doc(db, 'doctorAppointments', bookingId);
   const original = (await getDocFromServer(booking)).data();
   const current = (await getDocFromServer(session)).data();
+  assert.equal(current.patientRating, 5);
+  assert.deepEqual(current.pharmacistReport, beforeRating.pharmacistReport);
 
   for (const user of [patient, pharmacist]) {
     await denied((await user.service('consultations')).deleteConsultation(current));
@@ -76,7 +87,8 @@ test('session deletion removes both histories, intake, report and signaling but 
     adminHistory = rows.filter(row => row.id === id);
   }, () => assert.fail('Admin history subscription failed')));
   t.after(pharmacy.subscribeToConsultation(id, row => { openSession = row; }, () => { openSession = null; }));
-  const stop = pharmacy.subscribeToPharmacistHistory(pharmacist.uid, rows => { history = rows; });
+  const stop = pharmacy.subscribeToPharmacistHistory(pharmacist.uid, rows => { history = rows; },
+    () => assert.fail('Pharmacist history subscription failed'));
   t.after(stop);
   async function expectCount(count) {
     for (let i = 0; i < 100; i++) {

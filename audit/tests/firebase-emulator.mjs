@@ -9,7 +9,7 @@ export function localEndpoint(name) {
 
 // Route only the app's Firebase bootstrap to an emulator-connected SDK instance.
 // Everything above that boundary uses the same modules as the registration and admin screens.
-export async function appModules(t, app) {
+export async function appModules(t, app, mockUid) {
   const virtualId = '\0verification-emulator';
   const server = await createServer({
     configFile: false, envDir: false, appType: 'custom',
@@ -27,7 +27,7 @@ export async function appModules(t, app) {
           import { getAuth } from 'firebase/auth';
           import { getFirestore } from 'firebase/firestore';
           export const app = getApp(${JSON.stringify(app.name)});
-          export const auth = getAuth(app);
+          export const auth = ${mockUid ? JSON.stringify({ currentUser: { uid: mockUid } }) : 'getAuth(app)'};
           export const db = getFirestore(app);
           export const realtimeDb = null;
         `;

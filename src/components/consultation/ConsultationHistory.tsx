@@ -1,83 +1,201 @@
-import React from 'react';
+import { useEffect, useId, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Calendar, Clock, User, FileText } from 'lucide-react';
-import type { Consultation } from '@/types';
+import { CalendarDays, ChevronDown, CircleCheck, Clock3, FileClock, Star } from 'lucide-react';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { formatDate, formatDuration } from '@/utils/helpers';
-import StatusBadge from '@/components/ui/StatusBadge';
-import EmptyState from '@/components/ui/EmptyState';
+import { getConsultationIntake } from '@/services/consultations';
+import type { Consultation } from '@/types';
+import { cn, formatDuration } from '@/utils/helpers';
+import { isStarRating } from '@/utils/consultationRating';
+import Button from '@/components/ui/Button';
+import ConsultationReportForm, { type ReportDraft } from '@/components/pharmacist/ConsultationReportForm';
 
-export interface ConsultationHistoryProps {
-  consultations: Consultation[];
-  role?: 'customer' | 'pharmacist' | 'admin';
-}
+const pageSize = 6;
 
-export const ConsultationHistory: React.FC<ConsultationHistoryProps> = ({
-  consultations,
-  role = 'customer',
-}) => {
+function SessionRow({ session, expanded, toggle, draft, onDraftChange }: {
+  session: Consultation;
+  expanded: boolean;
+  toggle: () => void;
+  draft?: ReportDraft;
+  onDraftChange: (draft?: ReportDraft) => void;
+}) {
   const { t } = useTranslation();
   const { language } = useLanguage();
+  const panelId = useId();
+  const [intake, setIntake] = useState(session.customerIntake);
+  const [failed, setFailed] = useState(false);
+  const [loading, setLoading] = useState(!intake);
+  const [attempt, setAttempt] = useState(0);
+  const report = session.pharmacistReport;
+  const ended = session.status === 'ended';
+  const started = new Date(session.startedAt);
+  const name = intake?.name || (session.customerName !== 'Client' && session.customerName);
+  const action = !ended ? t('pharmacist.history.view')
+    : t(report ? 'pharmacist.reports.view' : 'pharmacist.reports.write');
 
-  if (consultations.length === 0) {
-    return (
-      <EmptyState
-        icon={Calendar}
-        title={t('consultation.history.noHistory')}
-        description="Your past consultation sessions with our licensed pharmacists will appear here."
-      />
-    );
-  }
+  // The shared queue contains no patient names. Only fetch intake for this visible page.
+  useEffect(() => {
+    if (session.customerIntake) return;
+    let active = true;
+    getConsultationIntake(session.id)
+      .then(data => { if (active) setIntake(data); })
+      .catch(() => { if (active) setFailed(true); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [session.id, session.customerIntake, attempt]);
 
   return (
-    <div className="flex flex-col gap-4 text-start">
-      {consultations.map((c) => {
-        const partnerName =
-          role === 'customer' ? c.pharmacistName || 'Licensed Pharmacist' : c.customerName || 'Client';
-
-        return (
-          <div
-            key={c.id}
-            className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 sm:p-6 shadow-sm hover:border-burgundy-primary/30 transition-all flex flex-col gap-3"
-          >
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[var(--border-subtle)]">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-burgundy-primary/10 text-burgundy-primary flex items-center justify-center font-bold text-sm">
-                  <User className="w-5 h-5" />
+    <li className="min-w-0">
+      <button type="button" onClick={toggle} aria-expanded={expanded} aria-controls={panelId}
+        className="flex w-full flex-wrap items-center justify-between gap-3 rounded-xl px-2 py-4 text-start hover:bg-[var(--bg-muted)]/40">
+        <span className="flex min-w-0 flex-auto flex-col gap-2">
+          <span className="flex flex-wrap items-center gap-2">
+            <bdi className="max-w-full truncate font-semibold">{name || t('admin.consultations.patient')}</bdi>
+            <bdi dir="ltr" className="font-mono text-xs text-[var(--text-muted)]">#{session.id.slice(0, 8).toUpperCase()}</bdi>
+          </span>
+          <span className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[var(--text-secondary)]">
+            {Number.isFinite(started.getTime()) && (
+              <time dateTime={session.startedAt} className="inline-flex items-center gap-1.5">
+                <CalendarDays aria-hidden="true" className="size-4" />
+                {started.toLocaleString(language === 'ar' ? 'ar-EG' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' })}
+              </time>
+            )}
+            <span className="inline-flex items-center gap-1.5">
+              <Clock3 aria-hidden="true" className="size-4" />
+              {session.duration > 0 ? <><span className="sr-only">{t('pharmacist.history.duration')}</span>
+                <bdi dir="ltr" className="tabular-nums">{formatDuration(session.duration)}</bdi></> : '—'}
+            </span>
+            {ended ? (
+              <span className={cn('inline-flex items-center gap-1.5 font-semibold', report ? 'text-emerald-700' : 'text-amber-800')}>
+                {report ? <CircleCheck aria-hidden="true" className="size-4" /> : <FileClock aria-hidden="true" className="size-4" />}
+                {t(report ? 'admin.consultations.submitted' : 'admin.consultations.pending')}
+              </span>
+            ) : t(`admin.consultations.status.${session.status}`)}
+          </span>
+        </span>
+        <span className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--bg-muted)] px-3 text-xs font-semibold text-burgundy-primary dark:text-cream">
+          {expanded ? t('pharmacist.reports.close') : action}
+          <ChevronDown aria-hidden="true" className={cn('size-4', expanded && 'rotate-180')} />
+        </span>
+      </button>
+      <div id={panelId} hidden={!expanded} className="space-y-4 px-2 pb-6 pt-2 text-sm [overflow-wrap:anywhere]">
+        {expanded && <>
+          {failed && (
+            <div role="alert" className="flex flex-wrap items-center gap-3">
+              {t('admin.consultations.intakeError')}
+              <Button size="sm" onClick={() => { setLoading(true); setFailed(false); setAttempt(n => n + 1); }}>
+                {t('common.retry')}
+              </Button>
+            </div>
+          )}
+          {loading ? <p role="status">{t('common.loading')}</p> : ended && !report ? (
+            <ConsultationReportForm session={{ ...session, customerIntake: intake }} draft={draft} onDraftChange={onDraftChange} />
+          ) : (
+            <dl className="grid gap-4 rounded-2xl bg-[var(--bg-muted)]/50 p-4 leading-6 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <dt className="font-semibold">{t('admin.consultations.intake')}</dt>
+                <dd><bdi>{name || '—'}</bdi>{intake?.age != null && <> · {t('admin.consultations.age')} {intake.age}</>}</dd>
+                <dd className="whitespace-pre-wrap" dir="auto">{intake?.problem || t('admin.consultations.noIntake')}</dd>
+              </div>
+              {report && <>
+                <div>
+                  <dt className="font-semibold">{t('admin.consultations.assessment')}</dt>
+                  <dd className="whitespace-pre-wrap" dir="auto">{report.problem}</dd>
                 </div>
                 <div>
-                  <h4 className="font-serif text-base font-semibold text-[var(--text-primary)]">
-                    {partnerName}
-                  </h4>
-                  <div className="flex items-center gap-3 text-xs text-[var(--text-muted)] mt-0.5">
-                    <span className="flex items-center gap-1">
-                      <Calendar className="w-3.5 h-3.5" />
-                      {formatDate(c.startedAt, language)}
-                    </span>
-                    {c.duration > 0 && (
-                      <span className="flex items-center gap-1">
-                        <Clock className="w-3.5 h-3.5" />
-                        {formatDuration(c.duration)}
-                      </span>
-                    )}
-                  </div>
+                  <dt className="font-semibold">{t('admin.consultations.treatment')}</dt>
+                  <dd className="whitespace-pre-wrap" dir="auto">{report.treatment}</dd>
                 </div>
-              </div>
-
-              <StatusBadge status={c.status} />
+              </>}
+            </dl>
+          )}
+          {session.notes && <div>
+            <h3 className="font-semibold">{t('pharmacist.consultation.notes')}</h3>
+            <p dir="auto" className="mt-1 whitespace-pre-wrap leading-6">{session.notes}</p>
+          </div>}
+          {isStarRating(session.patientRating) && (
+            <p className="flex items-center gap-2"><Star aria-hidden="true" className="size-4 fill-amber-400 text-amber-600" />
+              {t('pharmacist.reports.patientRating')} <bdi dir="ltr">{session.patientRating} / 5</bdi>
+            </p>
+          )}
+          {ended && (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
+              {session.doctorAppointmentId && <span>{t('pharmacist.reports.referred')}</span>}
+              {(report || !session.doctorAppointmentId) && (
+                <Link className="inline-flex min-h-11 items-center font-semibold text-burgundy-primary hover:underline dark:text-cream"
+                  to="/pharmacist/consultation" state={{ consultationId: session.id }}>
+                  {t(report ? 'pharmacist.reports.update' : 'pharmacist.reports.referral')}
+                </Link>
+              )}
             </div>
-
-            {c.notes && (
-              <div className="p-3 rounded-xl bg-stone-50 dark:bg-stone-900 border border-stone-200 dark:border-stone-800 text-xs text-[var(--text-secondary)] flex items-start gap-2.5">
-                <FileText className="w-4 h-4 text-burgundy-muted shrink-0 mt-0.5" />
-                <p className="leading-relaxed">{c.notes}</p>
-              </div>
-            )}
-          </div>
-        );
-      })}
-    </div>
+          )}
+        </>}
+      </div>
+    </li>
   );
-};
+}
 
-export default ConsultationHistory;
+export default function ConsultationHistory({ consultations, reportsOnly }: {
+  consultations: Consultation[];
+  reportsOnly: boolean;
+}) {
+  const { t } = useTranslation();
+  const [params, setParams] = useSearchParams();
+  const [expandedId, setExpandedId] = useState('');
+  const [drafts, setDrafts] = useState<Record<string, ReportDraft | undefined>>({});
+  const [page, setPage] = useState(0);
+  const completed = consultations.filter(s => s.status === 'ended');
+  const groups = {
+    all: consultations,
+    pending: completed.filter(s => !s.pharmacistReport),
+    submitted: completed.filter(s => !!s.pharmacistReport),
+  };
+  const filter = params.get('status');
+  const status = filter === 'submitted' || filter === 'pending' ? filter : reportsOnly ? 'pending' : 'all';
+  const rows = groups[status];
+  const pageCount = Math.ceil(rows.length / pageSize);
+  const current = Math.max(0, Math.min(page, pageCount - 1));
+  const visible = rows.slice(current * pageSize, (current + 1) * pageSize);
+
+  return (
+    <section className="min-w-0 rounded-3xl border bg-[var(--bg-surface)] p-4 shadow-sm sm:p-6">
+      <div role="group" aria-label={t('common.filter')} className="flex flex-wrap gap-2 border-b pb-4">
+        {(['all', 'pending', 'submitted'] as const).map(key => (key !== 'all' || !reportsOnly) && (
+          <button key={key} type="button" aria-pressed={status === key}
+            onClick={() => {
+              const next = new URLSearchParams(params);
+              if (key === 'all') next.delete('status');
+              else next.set('status', key);
+              setParams(next, { replace: true });
+              setExpandedId('');
+              setPage(0);
+            }}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--bg-muted)]/60 px-3 text-sm font-semibold aria-pressed:bg-burgundy-primary aria-pressed:text-white">
+            {t(key === 'all' ? 'admin.consultations.all' : `pharmacist.reports.${key}`)}
+            <span className="rounded-lg bg-[var(--bg-surface)] px-2 py-0.5 text-xs text-burgundy-primary">{groups[key].length}</span>
+          </button>
+        ))}
+      </div>
+      {rows.length ? (
+        <ul className="divide-y">
+          {visible.map(session => (
+            <SessionRow key={session.id} session={session} expanded={expandedId === session.id}
+              draft={drafts[session.id]} onDraftChange={draft => setDrafts(old => ({ ...old, [session.id]: draft }))}
+              toggle={() => setExpandedId(expandedId === session.id ? '' : session.id)} />
+          ))}
+        </ul>
+      ) : (
+        <p role="status" className="py-10 text-center text-sm text-[var(--text-secondary)]">
+          {t(status === 'all' ? 'pharmacist.history.noHistory' : status === 'pending' ? 'pharmacist.reports.clear' : 'pharmacist.reports.noSubmitted')}
+        </p>
+      )}
+      {pageCount > 1 && (
+        <div className="flex items-center justify-between border-t pt-3 text-sm">
+          <Button variant="ghost" disabled={!current} onClick={() => setPage(current - 1)}>{t('common.previous')}</Button>
+          <bdi dir="ltr">{current + 1} / {pageCount}</bdi>
+          <Button variant="ghost" disabled={current + 1 === pageCount} onClick={() => setPage(current + 1)}>{t('common.next')}</Button>
+        </div>
+      )}
+    </section>
+  );
+}

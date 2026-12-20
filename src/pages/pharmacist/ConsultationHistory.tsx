@@ -1,34 +1,41 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/contexts/AuthContext';
 import { subscribeToPharmacistHistory } from '@/services/consultations';
 import type { Consultation } from '@/types';
-import ConsultationHistoryComponent from '@/components/consultation/ConsultationHistory';
+import ConsultationHistory from '@/components/consultation/ConsultationHistory';
+import Button from '@/components/ui/Button';
 
-export const PharmacistConsultationHistory: React.FC = () => {
+function Records({ pharmacistId, reportsOnly }: { pharmacistId: string; reportsOnly: boolean }) {
   const { t } = useTranslation();
-  const { user } = useAuth();
-  const [history, setHistory] = useState<Consultation[]>([]);
+  const [rows, setRows] = useState<Consultation[] | null>();
+  const [attempt, setAttempt] = useState(0);
 
-  useEffect(() => {
-    if (!user) return;
-    return subscribeToPharmacistHistory(user.uid, setHistory);
-  }, [user]);
+  useEffect(() => subscribeToPharmacistHistory(pharmacistId, setRows, () => setRows(null)), [pharmacistId, attempt]);
 
   return (
-    <div className="flex flex-col gap-8 text-start max-w-4xl">
-      <div className="pb-6 border-b border-[var(--border-subtle)]">
-        <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[var(--text-primary)]">
-          {t('pharmacist.history.title')}
+    <div className="mx-auto max-w-5xl space-y-6 text-start">
+      <header>
+        <h1 className="font-serif text-2xl font-bold sm:text-3xl">
+          {t(reportsOnly ? 'pharmacist.sidebar.reports' : 'pharmacist.history.title')}
         </h1>
-        <p className="text-xs text-[var(--text-muted)] mt-1">
-          Complete log of past consultations, patient notes, and clinical evaluations
+        <p className="mt-2 text-sm text-[var(--text-secondary)]">
+          {t(reportsOnly ? 'pharmacist.reports.overview' : 'pharmacist.reports.details')}
         </p>
-      </div>
-
-      <ConsultationHistoryComponent consultations={history} role="pharmacist" />
+      </header>
+      {rows ? (
+        <ConsultationHistory consultations={rows} reportsOnly={reportsOnly} />
+      ) : (
+        <div role="status" className="flex flex-wrap items-center gap-3 text-sm">
+          {t(rows === null ? 'pharmacist.reports.loadError' : 'common.loading')}
+          {rows === null && <Button onClick={() => { setRows(undefined); setAttempt(n => n + 1); }}>{t('common.retry')}</Button>}
+        </div>
+      )}
     </div>
   );
-};
+}
 
-export default PharmacistConsultationHistory;
+export default function PharmacistConsultationHistory({ reportsOnly = false }: { reportsOnly?: boolean }) {
+  const { user } = useAuth();
+  return user && <Records key={user.uid + (reportsOnly ? '/reports' : '/history')} pharmacistId={user.uid} reportsOnly={reportsOnly} />;
+}

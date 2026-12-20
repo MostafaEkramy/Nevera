@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   PhoneCall,
   Calendar,
-  Sparkles,
+  Star,
   ClipboardList,
+  ChevronRight,
   AlertCircle,
   Phone,
   PhoneOff,
@@ -19,9 +20,9 @@ import {
   subscribeToWaitingQueue,
   acceptConsultation,
   rejectConsultation,
-  subscribeToPharmacistHistory,
 } from '@/services/consultations';
 import type { PharmacistAvailability, Consultation } from '@/types';
+import { summarizeRatings } from '@/utils/consultationRating';
 import StatsCard from '@/components/admin/StatsCard';
 import Button from '@/components/ui/Button';
 import toast from 'react-hot-toast';
@@ -37,7 +38,8 @@ export const PharmacistDashboard: React.FC = () => {
   const [isOnline, setIsOnline] = useState(false);
   const [ringingCall, setRingingCall] = useState<Consultation | null>(null);
   const [waitingQueue, setWaitingQueue] = useState<Consultation[]>([]);
-  const [consultations, setConsultations] = useState<Consultation[]>([]);
+  const [consultations, setConsultations] = useState<Consultation[] | null>();
+  const [today, setToday] = useState(() => new Date().toDateString());
 
   useEffect(() => {
     if (!user) return;
@@ -53,17 +55,17 @@ export const PharmacistDashboard: React.FC = () => {
     const unsubscribePresence = subscribeToPharmacistPresence(user.uid, setIsOnline);
 
     // Listen to ringing call for this pharmacist AND waiting queue
-    const unsubIncoming = subscribeToPharmacistIncoming(user.uid, setRingingCall);
+    const unsubIncoming = subscribeToPharmacistIncoming(user.uid, setRingingCall, sessions => {
+      setToday(new Date().toDateString());
+      setConsultations(sessions);
+    });
     const unsubWaiting = subscribeToWaitingQueue(setWaitingQueue);
-
-    const unsubscribeHistory = subscribeToPharmacistHistory(user.uid, setConsultations);
 
     return () => {
       unsubscribeProfile();
       unsubscribePresence();
       unsubIncoming();
       unsubWaiting();
-      unsubscribeHistory();
     };
   }, [user]);
 
@@ -75,7 +77,7 @@ export const PharmacistDashboard: React.FC = () => {
       navigate('/pharmacist/consultation', { state: { consultationId } });
     } catch (e) {
       console.error('Accept call error:', e);
-      toast.error('Failed to accept consultation');
+      toast.error(t('common.errorMessage'));
     }
   };
 
@@ -83,16 +85,19 @@ export const PharmacistDashboard: React.FC = () => {
     if (!user) return;
     try {
       await rejectConsultation(consultationId, user.uid);
-      toast('Call passed to queue');
+      toast(t('pharmacist.consultation.passed'));
     } catch (e) {
       console.error('Reject call error:', e);
     }
   };
 
-  const todayCount = consultations.filter((c) => {
-    const today = new Date().toDateString();
-    return new Date(c.startedAt).toDateString() === today;
-  }).length;
+  const completed = (consultations ?? []).filter(session => session.status === 'ended' && session.pharmacistId === user?.uid);
+  const pending = completed.filter(session => !session.pharmacistReport).length;
+  const todayCount = completed.filter(c => new Date(c.startedAt).toDateString() === today).length;
+  const rating = summarizeRatings(consultations ?? [], user?.uid ?? '');
+  const ratingInfo = rating.count
+    ? t('pharmacist.dashboard.ratingCount', { total: rating.count })
+    : t('pharmacist.dashboard.noRatings');
 
   const liveCalls = [
     ...(ringingCall ? [ringingCall] : []),
@@ -108,14 +113,10 @@ export const PharmacistDashboard: React.FC = () => {
             <AlertCircle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
             <div>
               <h3 className="text-sm font-bold text-amber-900 dark:text-amber-200">
-                {!isOnline
-                  ? 'أنت غير متصل حالياً (Inactive) — لن تصلك مكالمات العملاء'
-                  : 'حالتك الآن مشغول (Busy) — لن تصلك مكالمات جديدة'}
+                {t(isOnline ? 'pharmacist.dashboard.busyNotice' : 'pharmacist.dashboard.offlineNotice')}
               </h3>
               <p className="text-xs text-amber-700 dark:text-amber-300/80 mt-0.5">
-                {isOnline
-                  ? 'ستعود الطلبات الجديدة بعد انتهاء الجلسة الحالية.'
-                  : 'افتح المنصة لتظهر كمتصل وتستقبل الطلبات الجديدة تلقائياً.'}
+                {t(isOnline ? 'pharmacist.dashboard.busyHint' : 'pharmacist.dashboard.offlineHint')}
               </p>
             </div>
           </div>
@@ -129,7 +130,7 @@ export const PharmacistDashboard: React.FC = () => {
             <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-300">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping" />
               <h3 className="font-serif text-lg font-bold">
-                مكالمات واردة وطابور الانتظار ({liveCalls.length})
+                {t('pharmacist.consultation.queue', { total: liveCalls.length })}
               </h3>
             </div>
           </div>
@@ -146,10 +147,10 @@ export const PharmacistDashboard: React.FC = () => {
                   </div>
                   <div>
                     <p className="font-serif text-sm font-bold text-[var(--text-primary)]">
-                      {call.customerName || 'Client Consultation'}
+                      {call.customerIntake?.name || (call.customerName !== 'Client' && call.customerName) || t('admin.consultations.patient')}
                     </p>
                     <p className="text-xs text-[var(--text-muted)]">
-                      {call.status === 'ringing' ? 'Ringing for you now...' : 'Waiting in queue'}
+                      {t(call.status === 'ringing' ? 'pharmacist.consultation.ringing' : 'pharmacist.consultation.waiting')}
                     </p>
                   </div>
                 </div>
@@ -185,11 +186,10 @@ export const PharmacistDashboard: React.FC = () => {
       <div className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 sm:p-8 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div>
           <span className="text-xs font-bold uppercase tracking-wider text-burgundy-muted dark:text-burgundy-rose block mb-1">
-            Certified Clinical Portal
+            {t('pharmacist.dashboard.portal')}
           </span>
           <h2 className="font-serif text-2xl sm:text-3xl font-bold text-[var(--text-primary)]">
-            {t('pharmacist.dashboard.welcome')},{' '}
-            {userProfile?.displayName || 'Dr. Pharmacist'}
+            {t('pharmacist.dashboard.welcome')} <bdi>{userProfile?.displayName}</bdi>
           </h2>
           <p className="text-xs text-[var(--text-muted)] mt-1">
             {pharmacistProfile?.universityName
@@ -205,7 +205,7 @@ export const PharmacistDashboard: React.FC = () => {
           </span>
           <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-bold ${isOnline ? 'bg-emerald-50 text-emerald-700' : 'bg-stone-100 text-stone-600'}`}>
             <span className={`h-2 w-2 rounded-full ${isOnline ? 'bg-emerald-500' : 'bg-stone-400'}`} />
-            {isOnline ? (availability === 'busy' ? 'Active · In a session' : 'Active · Receiving requests') : 'Inactive · Site closed'}
+            {t(!isOnline ? 'pharmacist.availability.offline' : availability === 'busy' ? 'pharmacist.availability.busy' : 'pharmacist.availability.available')}
           </span>
         </div>
       </div>
@@ -214,63 +214,56 @@ export const PharmacistDashboard: React.FC = () => {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
         <StatsCard
           label={t('pharmacist.dashboard.todayConsultations')}
-          value={todayCount}
+          value={consultations ? todayCount : '—'}
           icon={Calendar}
           color="burgundy"
         />
         <StatsCard
           label={t('pharmacist.dashboard.totalConsultations')}
-          value={consultations.length}
+          value={consultations ? completed.length : '—'}
           icon={PhoneCall}
           color="emerald"
         />
         <StatsCard
           label={t('pharmacist.dashboard.averageRating')}
-          value="4.9 / 5"
-          icon={Sparkles}
+          value={rating.average === null ? '—' : '\u2066' + rating.average.toFixed(1) + ' / 5\u2069'}
+          sublabel={consultations ? ratingInfo : undefined}
+          icon={Star}
           color="amber"
         />
       </div>
 
-      {/* Quick Launch Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-sm flex flex-col justify-between gap-4">
-          <div>
-            <h3 className="font-serif text-lg font-bold text-[var(--text-primary)] mb-1">
-              {t('pharmacist.sidebar.consultationRoom')}
-            </h3>
-            <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-              {t('storefront.audio')}
-            </p>
+      {consultations ? (
+        <section className="rounded-3xl border bg-[var(--bg-surface)] p-5 shadow-sm sm:p-7">
+          <h2 className="flex items-center gap-2 font-serif text-xl font-bold">
+            <ClipboardList aria-hidden="true" className="size-5 text-burgundy-primary" />
+            {t('pharmacist.sidebar.reports')}
+          </h2>
+          <p className="mt-2 text-sm text-[var(--text-secondary)]">
+            {t(pending ? 'pharmacist.reports.hint' : 'pharmacist.reports.clear')}
+          </p>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            {(['pending', 'submitted'] as const).map(status => (
+              <Link key={status} to={status === 'pending' ? '/pharmacist/reports' : '/pharmacist/reports?status=submitted'}
+                className="flex items-center gap-3 rounded-2xl bg-[var(--bg-muted)]/60 p-4 text-sm font-semibold hover:bg-[var(--bg-muted)]">
+                <span className="grid min-w-9 place-items-center rounded-xl bg-burgundy-primary px-2 py-1.5 text-base text-white tabular-nums">
+                  {status === 'pending' ? pending : completed.length - pending}
+                </span>
+                {t(`pharmacist.reports.${status}`)}
+                <ChevronRight aria-hidden="true" className="rtl-flip ms-auto size-4" />
+              </Link>
+            ))}
           </div>
-          <Button
-            onClick={() => navigate('/pharmacist/consultation')}
-            icon={PhoneCall}
-            className="w-fit"
-          >
-            Launch Room
-          </Button>
-        </div>
+        </section>
+      ) : (
+        <p role="status" className="text-sm text-[var(--text-secondary)]">
+          {t(consultations === null ? 'pharmacist.reports.loadError' : 'common.loading')}
+        </p>
+      )}
 
-        <div className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-sm flex flex-col justify-between gap-4">
-          <div>
-            <h3 className="font-serif text-lg font-bold text-[var(--text-primary)] mb-1">
-              {t('pharmacist.sidebar.routines')}
-            </h3>
-            <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-              Assemble personalized morning and evening product regimens and assign them directly to customer accounts.
-            </p>
-          </div>
-          <Button
-            variant="outline"
-            onClick={() => navigate('/pharmacist/routines')}
-            icon={ClipboardList}
-            className="w-fit"
-          >
-            Build Routine
-          </Button>
-        </div>
-      </div>
+      <Button onClick={() => navigate('/pharmacist/consultation')} icon={PhoneCall} className="w-fit">
+        {t('pharmacist.sidebar.consultationRoom')}
+      </Button>
     </div>
   );
 };

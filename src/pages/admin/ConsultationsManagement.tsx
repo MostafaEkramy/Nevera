@@ -9,6 +9,7 @@ import Input from '@/components/ui/Input';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { canDeleteConsultation, deleteConsultation, subscribeToAdminConsultations, type AdminConsultation as Consultation } from '@/services/consultations';
 import { cn, formatDate, formatDuration, getInitials } from '@/utils/helpers';
+import { isStarRating } from '@/utils/consultationRating';
 
 const filters = {
   all: () => true,
@@ -118,6 +119,11 @@ function SessionRecord({ session, onDelete }: { session: Consultation; onDelete:
             {session.status === 'ended' && <SessionStatus session={session} summary />}
           </div>
           <p className="text-sm font-semibold"><bdi>{session.pharmacistName || t('admin.consultations.unassigned')}</bdi></p>
+          {session.status === 'ended' && isStarRating(session.patientRating) && (
+            <p className="text-sm text-[var(--text-secondary)]">
+              {t('pharmacist.reports.patientRating')} <bdi dir="ltr" className="font-bold">{session.patientRating} / 5</bdi>
+            </p>
+          )}
           {report ? (
             <dl className="space-y-4">
               <div>
