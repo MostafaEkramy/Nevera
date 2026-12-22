@@ -10,6 +10,7 @@ import {
   getDoc,
   getDocFromServer,
   getCountFromServer,
+  onSnapshot,
   limit,
   orderBy,
   runTransaction,
@@ -169,7 +170,16 @@ export async function deleteAdminUser(uid: string): Promise<void> {
   if (verification.exists()) batch.delete(verificationRef);
   batch.delete(doc(db, 'customerProfiles', uid));
   batch.delete(doc(db, 'pharmacistProfiles', uid));
-  batch.delete(doc(db, 'users', uid));
+  const identity = doc(db, 'users', uid);
+  const doctorId = (await getDocFromServer(identity)).data()?.doctorId;
+  if (doctorId) {
+    const mapping = doc(db, 'doctorAccounts', doctorId);
+    if ((await getDocFromServer(mapping)).data()?.uid === uid) {
+      batch.delete(mapping);
+      batch.delete(doc(db, 'doctors', doctorId));
+    }
+  }
+  batch.delete(identity);
   await batch.commit();
 }
 
@@ -278,9 +288,10 @@ export async function getPharmacistVerificationDocument(
   return new Blob([bytes], { type: entry.contentType });
 }
 
-export async function getDoctorsForAdmin(): Promise<Doctor[]> {
-  const snap = await getDocs(collection(db, 'doctors'));
-  return snap.docs.map((entry) => ({ ...entry.data(), id: entry.id }) as Doctor);
+export function watchDoctorDirectory(receive: (rows: Doctor[]) => void, fail: () => void) {
+  return onSnapshot(collection(db, 'doctors'), list => {
+    receive(list.docs.map(entry => ({ ...entry.data(), id: entry.id }) as Doctor));
+  }, fail);
 }
 
 export async function saveDoctor(data: Omit<Doctor, 'id'>, id?: string): Promise<void> {
@@ -289,21 +300,32 @@ export async function saveDoctor(data: Omit<Doctor, 'id'>, id?: string): Promise
 }
 
 export async function removeDoctor(id: string): Promise<void> {
-  await deleteDoc(doc(db, 'doctors', id));
-}
-
-export async function getDoctorAppointments(): Promise<DoctorAppointment[]> {
-  const snap = await getDocs(collection(db, 'doctorAppointments'));
-  return snap.docs
-    .map((entry) => ({ id: entry.id, ...(entry.data() as Omit<DoctorAppointment, 'id'>) }))
-    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  await runTransaction(db, async tx => {
+    const mapping = doc(db, 'doctorAccounts', id);
+    const uid = (await tx.get(mapping)).data()?.uid;
+    if (uid) {
+      const profile = doc(db, 'users', uid);
+      if ((await tx.get(profile)).data()?.doctorId === id) {
+        tx.update(profile, { disabled: true, updatedAt: serverTimestamp() });
+      }
+      tx.delete(mapping);
+    }
+    tx.delete(doc(db, 'doctors', id));
+  });
 }
 
 export async function updateDoctorAppointmentStatus(
   id: string,
   status: DoctorAppointment['status']
 ): Promise<void> {
-  await updateDoc(doc(db, 'doctorAppointments', id), { status, updatedAt: serverTimestamp() });
+  await runTransaction(db, async tx => {
+    const appointment = doc(db, 'doctorAppointments', id);
+    if ((await tx.get(appointment)).data()?.status !== 'requested') throw new Error('Booking changed');
+    if (status === 'cancelled' && (await tx.get(doc(db, 'prescriptions', 'ref_' + id))).exists()) {
+      throw new Error('Prescription already issued');
+    }
+    tx.update(appointment, { status, updatedAt: serverTimestamp() });
+  });
 }
 
 export async function approvePharmacist(userId: string): Promise<void> {

@@ -19,7 +19,7 @@ import { cn } from '@/utils/helpers';
 export const Navbar: React.FC = () => {
   const { t } = useTranslation();
   const location = useLocation();
-  const { toggleLanguage } = useLanguage();
+  const { toggleLanguage, isRTL } = useLanguage();
   const { user, userProfile, logout } = useAuth();
   const { itemCount } = useCart();
 
@@ -51,7 +51,7 @@ export const Navbar: React.FC = () => {
 
   const isMasterAdmin =
     user?.email?.toLowerCase().trim() === 'nevera@gmail.com' || userProfile?.role === 'admin';
-  const isPharmacist = userProfile?.role === 'pharmacist';
+  const portal = userProfile?.role === 'doctor' ? '/doctor' : userProfile?.role === 'pharmacist' ? '/pharmacist' : null;
 
   return (
     <header
@@ -183,7 +183,7 @@ export const Navbar: React.FC = () => {
                         </span>
                       ) : userProfile?.role && userProfile.role !== 'customer' ? (
                         <span className="inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-burgundy-primary/10 text-burgundy-primary dark:text-burgundy-rose uppercase">
-                          {t('shopDetail.pharmacist')}
+                          {userProfile.role === 'doctor' ? (isRTL ? 'طبيب' : 'Doctor') : t('shopDetail.pharmacist')}
                         </span>
                       ) : null}
                     </div>
@@ -215,9 +215,9 @@ export const Navbar: React.FC = () => {
                         {t('nav.myOrders')}
                       </Link>
 
-                      {isPharmacist && !isMasterAdmin && (
+                      {portal && !isMasterAdmin && (
                         <Link
-                          to="/pharmacist"
+                          to={portal}
                           className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-burgundy-primary dark:text-burgundy-rose hover:bg-burgundy-primary/10 transition-colors font-semibold"
                         >
                           <LayoutDashboard className="w-4 h-4" />
@@ -304,9 +304,9 @@ export const Navbar: React.FC = () => {
                     <span>{t('shopUI.admin')}</span>
                   </Link>
                 )}
-                {isPharmacist && !isMasterAdmin && (
+                {portal && !isMasterAdmin && (
                   <Link
-                    to="/pharmacist"
+                    to={portal}
                     className="flex items-center gap-2 py-2.5 px-3 rounded-xl bg-burgundy-primary/10 text-burgundy-primary font-semibold text-sm"
                   >
                     <LayoutDashboard className="w-4 h-4" />

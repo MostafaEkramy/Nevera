@@ -28,6 +28,8 @@ const OrdersPage = lazy(() => import('@/pages/OrdersPage'));
 const OrderDetailPage = lazy(() => import('@/pages/OrderDetailPage'));
 const ProfilePage = lazy(() => import('@/pages/ProfilePage'));
 
+const DoctorPortal = lazy(() => import('@/pages/DoctorPortal'));
+
 // Pharmacist Portal (Lazy loaded)
 const PharmacistDashboard = lazy(() => import('@/pages/pharmacist/PharmacistDashboard'));
 const ConsultationRoom = lazy(() => import('@/pages/pharmacist/ConsultationRoom'));
@@ -109,6 +111,11 @@ export const App: React.FC = () => {
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/unauthorized" element={<UnauthorizedPage />} />
 
+        <Route path="/doctor" element={<ProtectedRoute allowedRoles={['doctor']}><DashboardLayout /></ProtectedRoute>}>
+          <Route index element={<DoctorPortal view="referrals" />} />
+          <Route path="prescriptions" element={<DoctorPortal view="sent" />} />
+        </Route>
+
         {/* Pharmacist Clinical Protected Portal */}
         <Route
           path="/pharmacist"
@@ -144,6 +151,7 @@ export const App: React.FC = () => {
           <Route path="orders" element={<OrdersManagement />} />
           <Route path="inventory" element={<InventoryManagement />} />
           <Route path="consultations" element={<ConsultationsManagement />} />
+          <Route path="prescriptions" element={<DoctorPortal view="inbox" />} />
           <Route path="doctors" element={<DoctorsManagement />} />
         </Route>
       </Routes>

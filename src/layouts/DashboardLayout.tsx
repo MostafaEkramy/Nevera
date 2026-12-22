@@ -17,6 +17,7 @@ import {
   Warehouse,
   MessageSquare,
   Stethoscope,
+  ClipboardList,
   PhoneCall,
   History,
   UserCircle,
@@ -45,8 +46,15 @@ export const DashboardLayout: React.FC = () => {
     { label: t('admin.sidebar.orders'), path: '/admin/orders', icon: ShoppingCart },
     { label: t('admin.sidebar.inventory'), path: '/admin/inventory', icon: Warehouse },
     { label: t('admin.sidebar.consultations'), path: '/admin/consultations', icon: MessageSquare },
-    { label: 'Doctors & referrals', path: '/admin/doctors', icon: Stethoscope },
+    { label: isRTL ? 'الروشتات' : 'Prescriptions', path: '/admin/prescriptions', icon: ClipboardList },
+    { label: isRTL ? 'الأطباء والإحالات' : 'Doctors & referrals', path: '/admin/doctors', icon: Stethoscope },
   ];
+
+  const doctorNavItems = [
+    { label: isRTL ? 'الإحالات' : 'Referrals', path: '/doctor', icon: Stethoscope },
+    { label: isRTL ? 'الروشتات المرسلة' : 'Sent prescriptions', path: '/doctor/prescriptions', icon: ClipboardList },
+  ];
+  const doctorTitle = isRTL ? 'لوحة الطبيب' : 'Doctor portal';
 
   const pharmacistNavItems = [
     { label: t('pharmacist.sidebar.dashboard'), path: '/pharmacist', icon: LayoutDashboard },
@@ -55,7 +63,7 @@ export const DashboardLayout: React.FC = () => {
     { label: t('pharmacist.sidebar.profile'), path: '/pharmacist/profile', icon: UserCircle },
   ];
 
-  const navItems = role === 'admin' ? adminNavItems : pharmacistNavItems;
+  const navItems = role === 'admin' ? adminNavItems : role === 'doctor' ? doctorNavItems : pharmacistNavItems;
 
   const handleLogout = async () => {
     await logout();
@@ -94,7 +102,7 @@ export const DashboardLayout: React.FC = () => {
                 NEVERA
               </span>
               <span className="text-[10px] uppercase font-sans tracking-widest text-burgundy-muted dark:text-burgundy-rose -mt-0.5">
-                {role === 'admin' ? 'Admin Portal' : 'Pharmacist Portal'}
+                {role === 'admin' ? 'Admin Portal' : role === 'doctor' ? doctorTitle : 'Pharmacist Portal'}
               </span>
             </div>
           </Link>
@@ -110,7 +118,7 @@ export const DashboardLayout: React.FC = () => {
         <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
           {navItems.map((item) => {
             const isActive =
-              item.path === '/admin' || item.path === '/pharmacist'
+              item.path === '/admin' || item.path === '/doctor' || item.path === '/pharmacist'
                 ? location.pathname === item.path
                 : location.pathname.startsWith(item.path);
             const Icon = item.icon;
@@ -165,7 +173,7 @@ export const DashboardLayout: React.FC = () => {
               <Menu className="w-5 h-5" />
             </button>
             <h1 className="text-sm sm:text-base font-semibold font-serif text-[var(--text-primary)]">
-              {role === 'admin' ? t('admin.dashboard.title') : t('pharmacist.dashboard.title')}
+              {role === 'admin' ? t('admin.dashboard.title') : role === 'doctor' ? doctorTitle : t('pharmacist.dashboard.title')}
             </h1>
           </div>
 

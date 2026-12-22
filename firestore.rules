@@ -54,11 +54,36 @@ service cloud.firestore {
         get(/databases/$(database)/documents/pharmacistProfiles/$(request.auth.uid)).data.status == 'approved';
     }
 
+    // A directory entry alone grants no access. The private assignment and
+    // the signed-in account have to agree, and both must remain active.
+    function assignedDoctor(doctorId) {
+      return isAuthenticated() && getUserData().role == 'doctor' &&
+        getUserData().doctorId == doctorId &&
+        get(/databases/$(database)/documents/doctorAccounts/$(doctorId)).data.uid == request.auth.uid &&
+        get(/databases/$(database)/documents/doctors/$(doctorId)).data.active == true;
+    }
+
+    match /doctorAccounts/{doctorId} {
+      allow read, delete: if isAdmin();
+      allow create: if isAdmin() && request.resource.data.keys().hasOnly(['uid']) &&
+        request.resource.data.uid is string &&
+        getAfter(userPath(request.resource.data.uid)).data.role == 'doctor' &&
+        getAfter(userPath(request.resource.data.uid)).data.doctorId == doctorId &&
+        getAfter(/databases/$(database)/documents/doctors/$(doctorId)).data.hasAccount == true;
+    }
+
     // ─── Users Collection ──────────────────────────────────────────
     match /users/{userId} {
       // User documents contain private contact details. Public pharmacist display
       // fields belong in pharmacistProfiles, not in this collection.
       allow read: if isIdentityOwner(userId) || isAdmin();
+      allow create: if isAdmin() && request.resource.data.role == 'doctor' &&
+        request.resource.data.uid == userId && request.resource.data.disabled == false &&
+        request.resource.data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'phone',
+          'photoURL', 'createdAt', 'updatedAt', 'disabled', 'doctorId']) &&
+        request.resource.data.doctorId is string &&
+        request.resource.data.email is string && request.resource.data.displayName is string &&
+        getAfter(/databases/$(database)/documents/doctorAccounts/$(request.resource.data.doctorId)).data.uid == userId;
       // A browser can create only its own customer or pending pharmacist profile.
       allow create: if isIdentityOwner(userId) &&
         request.resource.data.keys().hasOnly([
@@ -514,9 +539,9 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin();
     }
 
-    // Referral bookings are private to the patient, assigned pharmacist, and admin.
+    // Only the patient, referring pharmacist, assigned doctor and admin may read a booking.
     match /doctorAppointments/{appointmentId} {
-      allow read: if isAdmin() || (isAuthenticated() && (
+      allow read: if isAdmin() || assignedDoctor(resource.data.doctorId) || (isAuthenticated() && (
         resource.data.customerId == request.auth.uid ||
         resource.data.pharmacistId == request.auth.uid
       ));
@@ -545,6 +570,42 @@ service cloud.firestore {
         getAfter(/databases/$(database)/documents/consultations/$(request.resource.data.consultationId)).data.doctorAppointmentId == appointmentId &&
         get(/databases/$(database)/documents/doctors/$(request.resource.data.doctorId)).data.active == true;
       allow update, delete: if isAdmin();
+    }
+    // One immutable prescription per referral. Unregistered customers have
+    // no user or booking identifier. Only admins record dispensing.
+    match /prescriptions/{rxId} {
+      function validReferral(data) {
+        let appointment = get(/databases/$(database)/documents/doctorAppointments/$(data.appointmentId)).data;
+        return rxId == 'ref_' + data.appointmentId &&
+          appointment.doctorId == data.doctorId &&
+          appointment.status in ['requested', 'confirmed'] &&
+          data.customerId == appointment.customerId &&
+          data.patientName == appointment.customerName && data.phone == '';
+      }
+
+      allow read: if isAdmin() || (isAuthenticated() &&
+        resource.data.authorUid == request.auth.uid && assignedDoctor(resource.data.doctorId));
+      allow create: if assignedDoctor(request.resource.data.doctorId) &&
+        request.resource.data.keys().hasOnly(['doctorId', 'authorUid', 'doctorName', 'kind',
+          'appointmentId', 'customerId', 'patientName', 'phone', 'medicines', 'notes', 'status', 'createdAt']) &&
+        request.resource.data.authorUid == request.auth.uid &&
+        request.resource.data.doctorName == get(/databases/$(database)/documents/doctors/$(request.resource.data.doctorId)).data.name &&
+        request.resource.data.status == 'pending' && request.resource.data.createdAt == request.time &&
+        request.resource.data.medicines is string && request.resource.data.medicines.size() <= 4000 &&
+        request.resource.data.medicines.matches('[\\s\\S]*[^\\s][\\s\\S]*') &&
+        request.resource.data.notes is string && request.resource.data.notes.size() <= 2000 &&
+        request.resource.data.patientName is string && request.resource.data.patientName.size() > 0 &&
+        request.resource.data.patientName.size() <= 160 && request.resource.data.phone is string &&
+        request.resource.data.patientName.matches('[\\s\\S]*[^\\s][\\s\\S]*') &&
+        ((request.resource.data.kind == 'referral' && request.resource.data.appointmentId is string &&
+          request.resource.data.appointmentId.matches('[a-zA-Z0-9_-]{1,120}') && validReferral(request.resource.data)) ||
+         (request.resource.data.kind == 'external' && !rxId.matches('ref_.*') &&
+          request.resource.data.appointmentId == '' && request.resource.data.customerId == '' &&
+          request.resource.data.phone.matches('[+]?[0-9]{8,15}')));
+      allow update: if isAdmin() && resource.data.status == 'pending' &&
+        request.resource.data.status == 'dispensed' && request.resource.data.dispensedAt == request.time &&
+        request.resource.data.dispensedBy == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'dispensedAt', 'dispensedBy']);
     }
   }
 }

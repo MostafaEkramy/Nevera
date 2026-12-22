@@ -3,6 +3,7 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Mail, Lock, LogIn } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { getUserProfile } from '@/services/auth';
 import { validateEmail } from '@/utils/helpers';
 import Input from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
@@ -49,9 +50,10 @@ export const LoginPage: React.FC = () => {
 
     setLoading(true);
     try {
-      await login(email, password);
+      const account = await login(email, password);
+      const doctor = from === '/' && (await getUserProfile(account.uid))?.role === 'doctor';
       toast.success(t('toast.loginSuccess'));
-      navigate(from, { replace: true });
+      navigate(doctor ? '/doctor' : from, { replace: true });
     } catch (err: unknown) {
       console.error('Login error:', err);
       toast.error(t('auth.errors.wrongPassword'));

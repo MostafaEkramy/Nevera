@@ -121,10 +121,16 @@ function SessionRow({ session, expanded, toggle, draft, onDraftChange }: {
           {ended && (
             <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
               {session.doctorAppointmentId && <span>{t('pharmacist.reports.referred')}</span>}
-              {(report || !session.doctorAppointmentId) && (
+              {report && (
                 <Link className="inline-flex min-h-11 items-center font-semibold text-burgundy-primary hover:underline dark:text-cream"
                   to="/pharmacist/consultation" state={{ consultationId: session.id }}>
-                  {t(report ? 'pharmacist.reports.update' : 'pharmacist.reports.referral')}
+                  {t('pharmacist.reports.update')}
+                </Link>
+              )}
+              {!session.doctorAppointmentId && (
+                <Link className="inline-flex min-h-11 items-center rounded-xl bg-burgundy-primary px-4 font-semibold text-white"
+                  to="/pharmacist/consultation" state={{ consultationId: session.id, referral: true }}>
+                  {t('pharmacist.reports.referral')}
                 </Link>
               )}
             </div>

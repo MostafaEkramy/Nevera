@@ -40,7 +40,10 @@ export const ConsultationRoom: React.FC = () => {
 };
 
 function SessionRoom({ initialConsultationId }: { initialConsultationId?: string }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const ar = i18n.language === 'ar';
+  const referralRequested = useLocation().state?.referral === true;
+  const referralPanel = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
   const { user, userProfile } = useAuth();
   const preferenceKey = user && `nevera.pharmacistModel.${user.uid}`;
@@ -101,18 +104,18 @@ function SessionRoom({ initialConsultationId }: { initialConsultationId?: string
 
   useEffect(() => {
     if (activeConsultation?.status === 'ended') {
-      reportPanel.current?.focus({ preventScroll: true });
-      reportPanel.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
+      const panel = referralRequested ? referralPanel : reportPanel;
+      panel.current?.focus({ preventScroll: true });
+      panel.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
     }
-  }, [activeConsultation?.status, activeConsultation?.id]);
+  }, [activeConsultation?.status, activeConsultation?.id, referralRequested]);
 
   useEffect(() => {
     if (activeConsultation?.status !== 'ended') return;
-    getActiveDoctors().then(setDoctors).catch((error) => {
-      console.error('Could not load doctors for referral:', error);
-      toast.error('Could not load the doctor list.');
+    getActiveDoctors().then(setDoctors).catch(() => {
+      toast.error(t('common.errorMessage'));
     });
-  }, [activeConsultation?.status]);
+  }, [activeConsultation?.status, t]);
 
   // Read patient skin summary directly from the assigned consultation (least-privilege)
   const customerProfile: CustomerProfile | null = activeConsultation?.customerSkinSummary
@@ -138,7 +141,11 @@ function SessionRoom({ initialConsultationId }: { initialConsultationId?: string
     event.preventDefault();
     if (!activeConsultation || !user || !doctorId || !referralReason.trim() || !appointmentAt) return;
     const doctor = doctors.find((item) => item.id === doctorId);
-    if (!doctor) return;
+    if (!doctor || bookingReferral) return;
+    if (!(new Date(appointmentAt).getTime() > Date.now())) {
+      toast.error(ar ? 'اختر موعدًا في المستقبل.' : 'Select a future appointment time.');
+      return;
+    }
     setBookingReferral(true);
     try {
       await bookDoctorReferral(
@@ -149,12 +156,13 @@ function SessionRoom({ initialConsultationId }: { initialConsultationId?: string
         referralReason,
         new Date(appointmentAt).toISOString()
       );
-      toast.success('Doctor referral booking sent to the admin panel.');
+      toast.success(doctor.hasAccount
+        ? (ar ? 'أُرسلت الإحالة للطبيب والإدارة.' : 'Referral sent to the doctor and administration.')
+        : (ar ? 'أُرسلت الإحالة للإدارة.' : 'Referral sent to administration.'));
       setReferralReason('');
       setAppointmentAt('');
-    } catch (error) {
-      console.error('Unable to create doctor referral:', error);
-      toast.error('Could not book this doctor referral.');
+    } catch {
+      toast.error(ar ? 'تعذّر حجز الكشف.' : 'Could not send this referral.');
     } finally {
       setBookingReferral(false);
     }
@@ -204,6 +212,37 @@ function SessionRoom({ initialConsultationId }: { initialConsultationId?: string
             session={activeConsultation}
           />
         </section>
+      )}
+
+      {activeConsultation?.status === 'ended' && (
+        <div ref={referralPanel} tabIndex={-1} className="scroll-mt-20 outline-none">
+          {!activeConsultation.doctorAppointmentId && (
+            <form onSubmit={handleBookReferral} className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-sm">
+              <h3 className="font-serif text-lg font-bold text-[var(--text-primary)]">{t('pharmacist.reports.referral')}</h3>
+              <p className="mb-4 mt-1 text-xs text-[var(--text-muted)]">{ar ? 'اختر الطبيب واكتب سبب الكشف ليصله مع اسم المريض والموعد المطلوب.' : 'The doctor receives the patient name, referral reason and requested time.'}</p>
+              <label className="mb-3 flex flex-col gap-1.5 text-xs font-semibold text-[var(--text-secondary)]">{ar ? 'الطبيب' : 'Doctor'}
+                <select required value={doctorId} onChange={(e) => setDoctorId(e.target.value)} className="h-11 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)]">
+                  <option value="">{ar ? 'اختر الطبيب' : 'Select a doctor'}</option>
+                  {doctors.map((doctor) => <option key={doctor.id} value={doctor.id}>{doctor.name} · {doctor.specialty}{!doctor.hasAccount && (ar ? ' · عبر الإدارة' : ' · via admin')}</option>)}
+                </select>
+              </label>
+              {doctors.some(d => d.id === doctorId && !d.hasAccount) && <p className="mb-3 text-sm text-amber-800">
+                {ar ? 'هذا الطبيب ليس لديه حساب بعد. ستتابع الإدارة الحجز لحين ربط الحساب.' : 'This doctor has no login yet. Administration will receive the request until an account is linked.'}
+              </p>}
+              <label className="mb-3 flex flex-col gap-1.5 text-xs font-semibold text-[var(--text-secondary)]">{ar ? 'سبب الإحالة' : 'Referral reason'}
+                <textarea required rows={3} maxLength={2000} value={referralReason} onChange={(e) => setReferralReason(e.target.value)} className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-3 text-sm font-normal text-[var(--text-primary)]" />
+              </label>
+              <label className="mb-4 flex flex-col gap-1.5 text-xs font-semibold text-[var(--text-secondary)]">{ar ? 'موعد الكشف المطلوب' : 'Requested appointment time'}
+                <input required type="datetime-local" min={minimumAppointment} onFocus={() => setMinimumAppointment(currentLocalMinute())} value={appointmentAt} onChange={(e) => setAppointmentAt(e.target.value)} className="h-11 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)]" />
+              </label>
+              <Button type="submit" loading={bookingReferral} disabled={doctors.length === 0}>{ar ? 'إرسال طلب الكشف' : 'Submit doctor booking'}</Button>
+              {doctors.length === 0 && <p className="mt-3 text-xs text-[var(--text-muted)]">{ar ? 'لا يوجد أطباء متاحون الآن.' : 'No active doctors are listed yet.'}</p>}
+            </form>
+          )}
+          {activeConsultation.doctorAppointmentId && (
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-sm font-semibold text-emerald-800">{ar ? 'تم إرسال طلب الكشف لهذه الجلسة.' : 'Referral submitted for this session.'}</div>
+          )}
+        </div>
       )}
 
       {/* Main Consultation Layout */}
@@ -300,34 +339,6 @@ function SessionRoom({ initialConsultationId }: { initialConsultationId?: string
           </div>
         </div>
       </div>
-
-      {activeConsultation?.status === 'ended' && (
-        <div>
-          {!activeConsultation.doctorAppointmentId && (
-            <form onSubmit={handleBookReferral} className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-sm">
-              <h3 className="font-serif text-lg font-bold text-[var(--text-primary)]">Refer to a doctor</h3>
-              <p className="mb-4 mt-1 text-xs text-[var(--text-muted)]">Choose an administrator-listed doctor and submit a booking request.</p>
-              <label className="mb-3 flex flex-col gap-1.5 text-xs font-semibold text-[var(--text-secondary)]">Doctor
-                <select required value={doctorId} onChange={(e) => setDoctorId(e.target.value)} className="h-11 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)]">
-                  <option value="">Select a doctor</option>
-                  {doctors.map((doctor) => <option key={doctor.id} value={doctor.id}>{doctor.name} · {doctor.specialty}</option>)}
-                </select>
-              </label>
-              <label className="mb-3 flex flex-col gap-1.5 text-xs font-semibold text-[var(--text-secondary)]">Referral reason
-                <textarea required rows={3} maxLength={2000} value={referralReason} onChange={(e) => setReferralReason(e.target.value)} className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-3 text-sm font-normal text-[var(--text-primary)]" />
-              </label>
-              <label className="mb-4 flex flex-col gap-1.5 text-xs font-semibold text-[var(--text-secondary)]">Requested appointment time
-                <input required type="datetime-local" min={minimumAppointment} onFocus={() => setMinimumAppointment(currentLocalMinute())} value={appointmentAt} onChange={(e) => setAppointmentAt(e.target.value)} className="h-11 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)]" />
-              </label>
-              <Button type="submit" loading={bookingReferral} disabled={doctors.length === 0}>Submit doctor booking</Button>
-              {doctors.length === 0 && <p className="mt-3 text-xs text-[var(--text-muted)]">No active doctors are listed yet.</p>}
-            </form>
-          )}
-          {activeConsultation.doctorAppointmentId && (
-            <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-sm font-semibold text-emerald-800">Doctor referral submitted to the admin panel.</div>
-          )}
-        </div>
-      )}
 
       {/* Active Call Overlay if live call active */}
       {activeConsultation && activeConsultation.status === 'inCall' && (

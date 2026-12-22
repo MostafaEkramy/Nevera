@@ -60,6 +60,18 @@ export const routeCopy = {
     en: ['My profile', 'Manage personal details and review your consultation history.'],
     ar: ['ملفي الشخصي', 'أدر بياناتك وراجع سجل استشاراتك.'],
   },
+  '/doctor': {
+    en: ['Doctor portal', 'Review your patient referrals and appointment requests.'],
+    ar: ['لوحة الطبيب', 'مراجعة إحالات المرضى وطلبات الحجز.'],
+  },
+  '/doctor/prescriptions': {
+    en: ['Sent prescriptions', 'Track dispensing of your prescriptions.'],
+    ar: ['الروشتات المرسلة', 'متابعة حالة صرف الروشتات.'],
+  },
+  '/admin/prescriptions': {
+    en: ['Prescription inbox', 'Review prescriptions and record dispensing.'],
+    ar: ['الروشتات الواردة', 'مراجعة الروشتات وتسجيل الصرف.'],
+  },
   '/pharmacist': {
     en: ['Pharmacist dashboard', 'Review consultation activity and availability.'],
     ar: ['لوحة الصيدلي', 'راجع نشاط الاستشارات وحالة التوافر.'],

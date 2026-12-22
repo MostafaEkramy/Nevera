@@ -1,12 +1,13 @@
 // ─── User & Roles ────────────────────────────────────────────────────────────
 
-export type UserRole = 'customer' | 'pharmacist' | 'admin';
+export type UserRole = 'customer' | 'pharmacist' | 'doctor' | 'admin';
 
 export interface User {
   uid: string;
   email: string;
   displayName: string;
   role: UserRole;
+  doctorId?: string;
   phone: string;
   photoURL: string;
   createdAt: string;
@@ -175,11 +176,28 @@ export interface PharmacistConsultationReport {
 
 export interface Doctor {
   id: string;
+  hasAccount?: boolean;
   name: string;
   specialty: string;
   clinicAddress: string;
   phone: string;
   active: boolean;
+}
+
+export interface Prescription {
+  id: string;
+  doctorId: string;
+  authorUid: string;
+  doctorName: string;
+  kind: 'referral' | 'external';
+  appointmentId: string;
+  customerId: string;
+  patientName: string;
+  phone: string;
+  medicines: string;
+  notes: string;
+  status: 'pending' | 'dispensed';
+  createdAt: string;
 }
 
 export interface DoctorAppointment {

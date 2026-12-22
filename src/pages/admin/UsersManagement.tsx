@@ -16,7 +16,7 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import toast from 'react-hot-toast';
 
 export const UsersManagement: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [users, setUsers] = useState<User[]>([]);
   const [roleFilter, setRoleFilter] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState<string>('');
@@ -119,13 +119,13 @@ export const UsersManagement: React.FC = () => {
             {t('admin.users.title')}
           </h1>
           <p className="text-xs text-[var(--text-muted)] mt-1">
-            Browse, edit roles, disable, or remove registered clients, pharmacists, and administrators
+            Browse, edit roles, disable, or remove registered clients, pharmacists, doctors, and administrators
           </p>
         </div>
 
         {/* Role Tabs */}
         <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-stone-100 dark:bg-stone-900 border border-[var(--border-color)] w-full sm:w-auto overflow-x-auto no-scrollbar">
-          {['all', 'customer', 'pharmacist', 'admin'].map((r) => (
+          {['all', 'customer', 'pharmacist', 'doctor', 'admin'].map((r) => (
             <button
               key={r}
               onClick={() => setRoleFilter(r)}
@@ -255,11 +255,13 @@ export const UsersManagement: React.FC = () => {
             </label>
             <select
               value={editRole}
+              disabled={editingUser?.role === 'doctor'}
               onChange={(e) => setEditRole(e.target.value as UserRole)}
               className="w-full h-11 px-3 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] text-xs text-[var(--text-primary)]"
             >
               <option value="customer">Customer (عميل)</option>
               <option value="pharmacist">Pharmacist (صيدلي)</option>
+              {editingUser?.role === 'doctor' && <option value="doctor">Doctor (طبيب)</option>}
               <option value="admin">Admin (مدير)</option>
             </select>
           </div>
@@ -293,7 +295,9 @@ export const UsersManagement: React.FC = () => {
         onClose={() => setDeleteTargetUser(null)}
         onConfirm={confirmDeleteUser}
         title={t('admin.users.deleteTitle')}
-        message={t('admin.users.deleteWarning', { name: deleteTargetUser?.displayName || deleteTargetUser?.email })}
+        message={t('admin.users.deleteWarning', { name: deleteTargetUser?.displayName || deleteTargetUser?.email }) + (deleteTargetUser?.doctorId ? (i18n.language === 'ar'
+          ? ' سيُحذف الطبيب من الدليل مع الاحتفاظ بالحجوزات والروشتات.'
+          : ' This also removes the directory listing. Bookings and prescriptions are retained.') : '')}
         confirmLabel={t('common.delete')}
         loading={deleting}
       />
