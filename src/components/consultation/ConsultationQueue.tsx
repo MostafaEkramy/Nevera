@@ -7,6 +7,7 @@ import {
 } from '@/services/consultations';
 import type { Consultation } from '@/types';
 import Button from '@/components/ui/Button';
+import toast from 'react-hot-toast';
 
 export interface ConsultationQueueProps {
   consultationId: string;
@@ -46,13 +47,17 @@ export const ConsultationQueue: React.FC<ConsultationQueueProps> = ({
     return () => unsubscribe();
   }, [consultationId]);
 
+  const [cancelling, setCancelling] = useState(false);
   const handleCancel = async () => {
+    if (cancelling || connectedRef.current) return;
+    setCancelling(true);
     try {
-      await cancelConsultationRequest(consultationId);
-    } catch (e) {
-      console.warn('Error cancelling:', e);
+      if (await cancelConsultationRequest(consultationId)) onCancelled();
+    } catch {
+      if (!connectedRef.current) toast.error(t('common.errorMessage'));
+    } finally {
+      setCancelling(false);
     }
-    onCancelled();
   };
 
   const isRinging = consultation?.status === 'ringing';
@@ -64,6 +69,8 @@ export const ConsultationQueue: React.FC<ConsultationQueueProps> = ({
         {/* Cancel button */}
         <button
           onClick={handleCancel}
+          disabled={cancelling}
+          aria-label={t('consultation.queue.cancel')}
           className="absolute top-4 end-4 p-2 rounded-full text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
         >
           <X className="w-5 h-5" />
@@ -92,11 +99,7 @@ export const ConsultationQueue: React.FC<ConsultationQueueProps> = ({
         </h3>
 
         <p className="text-xs text-[var(--text-muted)] mb-5 max-w-xs leading-relaxed">
-          {isRinging
-            ? `${t('consultation.queue.connecting')} (${consultation?.pharmacistName}) — بانتظار قبول الصيدلي للمكالمة...`
-            : isNoPharmacists
-            ? 'Your request remains safely in the queue. A pharmacist will be notified when one is available.'
-            : t('consultation.queue.estimatedWait') + `: ~${Math.max(1, Math.ceil((60 - Math.min(waitTimer, 59)) / 10))} min`}
+          {isRinging ? t('consultation.queue.connecting') : t('consultation.queue.broadcast')}
         </p>
 
         {/* Elapsed queue time; no repeated database polling is needed. */}
@@ -113,11 +116,11 @@ export const ConsultationQueue: React.FC<ConsultationQueueProps> = ({
         <div className="w-full p-3.5 rounded-xl bg-burgundy-primary/5 border border-burgundy-primary/10 flex items-center gap-3 text-start mb-6 text-xs text-[var(--text-secondary)]">
           <ShieldCheck className="w-5 h-5 text-burgundy-rose shrink-0" />
           <span>
-            You are connecting with a verified, licensed clinical pharmacist. Your consultation is completely private.
+            {t('consultation.queue.privacy')}
           </span>
         </div>
 
-        <Button variant="outline" onClick={handleCancel} fullWidth>
+        <Button variant="outline" loading={cancelling} onClick={handleCancel} fullWidth>
           {t('consultation.queue.cancel')}
         </Button>
       </div>

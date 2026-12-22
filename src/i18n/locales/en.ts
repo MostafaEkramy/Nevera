@@ -281,7 +281,9 @@ const en = {
       connecting: 'Connecting you now...',
       estimatedWait: 'Estimated wait time',
       cancel: 'Cancel',
-      noPharmacists: 'No pharmacists are currently available',
+      noPharmacists: 'Your request is still waiting',
+      broadcast: 'Available pharmacists can see your request. The call starts when one of them accepts.',
+      privacy: 'Your consultation details are shared only with the pharmacist who accepts and the admin team.',
       tryAgain: 'Try Again Later',
     },
     call: {
@@ -590,8 +592,7 @@ const en = {
     sidebar: {
       dashboard: 'Dashboard',
       consultationRoom: 'Consultation Room',
-      history: 'History',
-      reports: 'Reports',
+      history: 'History and Report',
       profile: 'Profile',
     },
     dashboard: {
@@ -619,10 +620,10 @@ const en = {
     consultation: {
       incoming: 'Incoming Consultation',
       roomIntro: 'Review patient details, write notes and send consultation reports.',
-      queue: 'Incoming calls and waiting patients ({{total}})',
-      waiting: 'Waiting in queue',
-      ringing: 'Ringing for you now',
-      passed: 'Call returned to the queue',
+      skip: 'Skip',
+      firstAnswer: 'The first pharmacist to accept joins the call.',
+      waitCount: 'Waiting requests · {{total}}. Accept to take the oldest.',
+      unavailable: 'This request was taken by another pharmacist or cancelled.',
       accept: 'Accept',
       reject: 'Reject',
       timeout: 'Request timed out',
@@ -642,7 +643,6 @@ const en = {
     reports: {
       pending: 'Pending reports',
       submitted: 'Submitted reports',
-      overview: 'Finish outstanding reports and review the ones you sent to the admin.',
       noSubmitted: 'No reports have been sent yet.',
       afterCall: 'Write your assessment and treatment below, then send the report to the admin.',
       later: 'Finish later',
@@ -651,7 +651,6 @@ const en = {
       referral: 'Refer to a doctor',
       referred: 'Referral requested',
       patientRating: 'Patient rating',
-      hint: 'These sessions have ended. Add your assessment and treatment to send each report to the admin.',
       clear: 'No reports are outstanding.',
       write: 'Write report',
       close: 'Collapse',
@@ -662,7 +661,6 @@ const en = {
       loadError: 'Could not load your consultations. Refresh to try again.',
     },
     history: {
-      title: 'Consultation History',
       noHistory: 'No consultation history yet',
       view: 'View',
       viewNotes: 'View Notes',

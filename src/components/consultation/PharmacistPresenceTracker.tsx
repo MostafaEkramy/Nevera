@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { onDisconnect, onValue, push, ref, remove, set, type DatabaseReference } from 'firebase/database';
-import { collection, doc, getDoc, getDocs, query, serverTimestamp, updateDoc, where } from 'firebase/firestore';
+import { doc, runTransaction, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { useAuth } from '@/contexts/AuthContext';
 import { db, realtimeDb } from '@/services/firebase';
 
@@ -11,39 +11,17 @@ export const PharmacistPresenceTracker: React.FC = () => {
   useEffect(() => {
     if (!user || userProfile?.disabled || userProfile?.role !== 'pharmacist' || pharmacistProfile?.status !== 'approved') return;
 
-    const markAvailableIfIdle = async () => {
-      const profileRef = doc(db, 'pharmacistProfiles', user.uid);
-      const profileSnap = await getDoc(profileRef);
-      const activeCalls = await getDocs(query(
-        collection(db, 'consultations'),
-        where('pharmacistId', '==', user.uid)
-      ));
-      const hasAssignedCall = activeCalls.docs.some((entry) =>
-        ['ringing', 'accepted', 'inCall'].includes((entry.data() as { status?: string }).status || '')
-      );
-      if (profileSnap.exists() && profileSnap.data().status === 'approved' && !hasAssignedCall && profileSnap.data().availability !== 'available') {
-        await updateDoc(profileRef, { availability: 'available', updatedAt: serverTimestamp() });
-      }
-    };
-
+    // The global receiver owns availability and checks for active calls first.
     if (!realtimeDb) {
-      let active = true;
-      const syncOnline = async () => {
-        if (!active) return;
-        try {
-          await markAvailableIfIdle();
-        } catch (error) {
-          console.error('Unable to register pharmacist presence:', error);
-        }
-      };
+      const profile = doc(db, 'pharmacistProfiles', user.uid);
       const markOffline = () => {
-        void updateDoc(doc(db, 'pharmacistProfiles', user.uid), {
-          availability: 'offline',
-          updatedAt: serverTimestamp(),
+        void runTransaction(db, async tx => {
+          const current = (await tx.get(profile)).data();
+          if (current?.availability === 'available') {
+            tx.update(profile, { availability: 'offline', updatedAt: serverTimestamp() });
+          }
         }).catch(() => {});
       };
-
-      void syncOnline();
       const heartbeat = window.setInterval(() => {
         if (document.visibilityState === 'visible') {
           void updateDoc(doc(db, 'pharmacistProfiles', user.uid), {
@@ -54,7 +32,6 @@ export const PharmacistPresenceTracker: React.FC = () => {
       window.addEventListener('pagehide', markOffline);
 
       return () => {
-        active = false;
         window.clearInterval(heartbeat);
         window.removeEventListener('pagehide', markOffline);
         markOffline();
@@ -76,7 +53,6 @@ export const PharmacistPresenceTracker: React.FC = () => {
       try {
         await onDisconnect(nextRef).remove();
         await set(nextRef, true);
-        await markAvailableIfIdle();
       } catch (error) {
         console.error('Unable to register pharmacist presence:', error);
       }

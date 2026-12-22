@@ -135,9 +135,8 @@ function SessionRow({ session, expanded, toggle, draft, onDraftChange }: {
   );
 }
 
-export default function ConsultationHistory({ consultations, reportsOnly }: {
+export default function ConsultationHistory({ consultations }: {
   consultations: Consultation[];
-  reportsOnly: boolean;
 }) {
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
@@ -151,7 +150,7 @@ export default function ConsultationHistory({ consultations, reportsOnly }: {
     submitted: completed.filter(s => !!s.pharmacistReport),
   };
   const filter = params.get('status');
-  const status = filter === 'submitted' || filter === 'pending' ? filter : reportsOnly ? 'pending' : 'all';
+  const status = filter === 'submitted' || filter === 'pending' ? filter : 'all';
   const rows = groups[status];
   const pageCount = Math.ceil(rows.length / pageSize);
   const current = Math.max(0, Math.min(page, pageCount - 1));
@@ -160,7 +159,7 @@ export default function ConsultationHistory({ consultations, reportsOnly }: {
   return (
     <section className="min-w-0 rounded-3xl border bg-[var(--bg-surface)] p-4 shadow-sm sm:p-6">
       <div role="group" aria-label={t('common.filter')} className="flex flex-wrap gap-2 border-b pb-4">
-        {(['all', 'pending', 'submitted'] as const).map(key => (key !== 'all' || !reportsOnly) && (
+        {(['all', 'pending', 'submitted'] as const).map(key => (
           <button key={key} type="button" aria-pressed={status === key}
             onClick={() => {
               const next = new URLSearchParams(params);

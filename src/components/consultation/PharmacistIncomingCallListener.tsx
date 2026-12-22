@@ -1,120 +1,87 @@
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { Timestamp } from 'firebase/firestore';
+import toast from 'react-hot-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import {
-  subscribeToPharmacistIncoming,
-  subscribeToPharmacistProfile,
-  subscribeToWaitingQueue,
-  tryClaimWaitingConsultation,
   acceptConsultation,
-  rejectConsultation,
+  releaseLegacyRing,
   restorePharmacistAvailabilityIfIdle,
+  subscribeToActiveConsultations,
+  subscribeToWaitingQueue,
 } from '@/services/consultations';
-import type { Consultation, PharmacistProfile } from '@/types';
+import type { Consultation, PharmacistAvailability } from '@/types';
 import IncomingCallNotification from './IncomingCallNotification';
-import toast from 'react-hot-toast';
 
-/**
- * Global listener rendered for logged-in approved pharmacists across all routes.
- * Ensures incoming ringing consultations always appear regardless of current page,
- * and automatically claims waiting customers whenever the pharmacist is 'available'.
- */
-export const PharmacistIncomingCallListener: React.FC = () => {
-  const navigate = useNavigate();
+// Keep one receiver mounted outside route changes and discard its state on logout.
+export default function PharmacistIncomingCallListener() {
   const { user, userProfile, pharmacistProfile } = useAuth();
+  if (!user || userProfile?.role !== 'pharmacist' || userProfile.disabled ||
+      pharmacistProfile?.status !== 'approved' || pharmacistProfile.userId !== user.uid) return null;
+  return <Receiver key={user.uid} uid={user.uid}
+    name={userProfile.displayName || user.displayName || 'Licensed Pharmacist'}
+    availability={pharmacistProfile.availability} />;
+}
 
-  const [liveProfile, setLiveProfile] = useState<PharmacistProfile | null>(pharmacistProfile);
-  const [incomingCall, setIncomingCall] = useState<Consultation | null>(null);
-  const claimingRef = useRef(false);
+function Receiver({ uid, name, availability }: {
+  uid: string; name: string; availability?: PharmacistAvailability;
+}) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const [assigned, setAssigned] = useState<Consultation[]>();
+  const [waiting, setWaiting] = useState<Consultation[]>([]);
+  const [dismissed, setDismissed] = useState<string[]>([]);
+  const [accepting, setAccepting] = useState(false);
+  const pending = useRef(false);
+  const mounted = useRef(false);
+  const idle = assigned?.length === 0;
+  const available = idle && availability === 'available';
 
-  const isPharmacist = userProfile?.role === 'pharmacist' && !userProfile.disabled;
-  const isApproved = (liveProfile?.status || pharmacistProfile?.status) === 'approved';
-  const availability = liveProfile?.availability || 'offline';
-
-  // Keep pharmacist profile synced in real time
   useEffect(() => {
-    if (!user || !isPharmacist) {
-      setLiveProfile(null);
-      return;
-    }
+    mounted.current = true;
+    const stop = subscribeToActiveConsultations(uid, setAssigned);
+    return () => { mounted.current = false; stop(); };
+  }, [uid]);
 
-    const unsubscribe = subscribeToPharmacistProfile(user.uid, (prof) => {
-      setLiveProfile(prof);
-    });
-    return () => unsubscribe();
-  }, [user, isPharmacist]);
-
-  // Listen for ringing calls assigned to this pharmacist from anywhere in the app
   useEffect(() => {
-    if (!user || !isPharmacist || !isApproved) {
-      setIncomingCall(null);
-      return;
-    }
-
-    const unsubscribe = subscribeToPharmacistIncoming(user.uid, (call) => {
-      setIncomingCall(call);
-    });
-    return () => unsubscribe();
-  }, [user, isPharmacist, isApproved]);
-
-  // A customer can cancel a ringing request while the pharmacist stays on the
-  // page. Release the busy flag only after checking for another active call.
-  useEffect(() => {
-    if (!user || !isPharmacist || !isApproved || incomingCall || availability !== 'busy') return;
-    void restorePharmacistAvailabilityIfIdle(user.uid).catch((error) => {
-      console.warn('Could not reconcile pharmacist availability:', error);
-    });
-  }, [user, isPharmacist, isApproved, incomingCall, availability]);
-
-  // Listen to waiting queue when pharmacist is 'available' and has no active incoming ring
-  useEffect(() => {
-    if (!user || !isPharmacist || !isApproved || availability !== 'available' || incomingCall) {
-      return;
-    }
-
-    const pharmacistName = userProfile?.displayName || user.displayName || 'Licensed Pharmacist';
-
-    const attemptClaim = async (waiting: Consultation[]) => {
-      if (claimingRef.current || waiting.length === 0) return;
-      claimingRef.current = true;
-      try {
-        await tryClaimWaitingConsultation(user.uid, pharmacistName);
-      } finally {
-        claimingRef.current = false;
-      }
-    };
-
-    const unsubscribe = subscribeToWaitingQueue((waitingList) => {
-      if (waitingList.length > 0) {
-        attemptClaim(waitingList);
-      }
-    });
-
-    return () => unsubscribe();
-  }, [user, userProfile?.displayName, isPharmacist, isApproved, availability, incomingCall]);
-
-  // Play gentle subtle ringtone pulse when an incoming call is ringing
-  const incomingCallId = incomingCall?.id;
-  useEffect(() => {
-    if (!incomingCall || incomingCall.status !== 'ringing' || !user) return;
-    const rawUpdatedAt = (incomingCall as Consultation & { updatedAt?: unknown }).updatedAt;
-    const updatedAtMs = rawUpdatedAt instanceof Timestamp
-      ? rawUpdatedAt.toMillis()
-      : Date.parse(incomingCall.startedAt);
-    const remainingMs = Number.isFinite(updatedAtMs)
-      ? Math.max(0, 45_000 - (Date.now() - updatedAtMs))
-      : 45_000;
-    const timeout = window.setTimeout(() => {
-      void rejectConsultation(incomingCall.id, user.uid).then(() => {
-        setIncomingCall(null);
-      }).catch((error) => {
-        console.warn('Could not return the missed call to the queue:', error);
+    if (!idle || available) return;
+    // Covers remote hang-up, reconnects and opening the site while listed offline.
+    let retry: number | undefined;
+    let stopped = false;
+    const sync = () => {
+      void restorePharmacistAvailabilityIfIdle(uid).catch(() => {
+        if (!stopped) retry = window.setTimeout(sync, 10000);
       });
-    }, remainingMs);
-    return () => window.clearTimeout(timeout);
-  }, [incomingCall, user]);
+    };
+    sync();
+    return () => { stopped = true; window.clearTimeout(retry); };
+  }, [uid, idle, available, availability]);
 
+  useEffect(() => {
+    if (!available) {
+      setWaiting([]);
+      return;
+    }
+    return subscribeToWaitingQueue(rows => {
+      setWaiting(rows.filter(call => call.customerId !== uid && !call.rejectedBy?.includes(uid)));
+      setDismissed(previous => previous.filter(id => rows.some(call => call.id === id)));
+    });
+  }, [uid, available]);
+
+  const legacy = assigned?.find(s => s.status === 'ringing');
+  useEffect(() => {
+    if (!legacy) return;
+    const updated = (legacy as Consultation & { updatedAt?: Timestamp }).updatedAt;
+    const deadline = (updated instanceof Timestamp ? updated.toMillis() : Date.parse(legacy.startedAt)) + 45000;
+    const timer = window.setTimeout(() => {
+      void releaseLegacyRing(legacy.id, uid).catch(() => toast.error(t('common.errorMessage')));
+    }, Math.max(0, deadline - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [uid, legacy, t]);
+
+  const requests = available ? waiting.filter(s => !dismissed.includes(s.id)) : [];
+  const incomingCallId = legacy?.id ?? requests[0]?.id;
   useEffect(() => {
     if (!incomingCallId) return;
 
@@ -145,57 +112,48 @@ export const PharmacistIncomingCallListener: React.FC = () => {
     };
 
     playChime();
+    // Leave the card visible without playing a ringtone indefinitely.
     const interval = setInterval(playChime, 3000);
+    const silence = setTimeout(() => clearInterval(interval), 45000);
     return () => {
       clearInterval(interval);
+      clearTimeout(silence);
       if (audioCtx && audioCtx.state !== 'closed') {
         audioCtx.close().catch(() => {});
       }
     };
   }, [incomingCallId]);
 
-  const handleAcceptCall = useCallback(
-    async (consultationId: string) => {
-      if (!user) return;
-      try {
-        const pharmacistName =
-          userProfile?.displayName || user.displayName || 'Licensed Pharmacist';
-        await acceptConsultation(consultationId, user.uid, pharmacistName);
-        setIncomingCall(null);
-        navigate('/pharmacist/consultation', { state: { consultationId } });
-      } catch (e) {
-        console.error('Accept call error:', e);
-        toast.error('Failed to accept consultation call');
+  const accept = async () => {
+    if (!incomingCallId || pending.current) return;
+    pending.current = true;
+    setAccepting(true);
+    try {
+      const won = await acceptConsultation(incomingCallId, uid, name);
+      if (!mounted.current) return;
+      if (won) {
+        navigate('/pharmacist/consultation', { state: { consultationId: incomingCallId } });
+      } else {
+        toast(t('pharmacist.consultation.unavailable'));
       }
-    },
-    [user, userProfile?.displayName, navigate]
-  );
+    } catch {
+      if (mounted.current) toast.error(t('common.errorMessage'));
+    } finally {
+      pending.current = false;
+      if (mounted.current) setAccepting(false);
+    }
+  };
 
-  const handleRejectCall = useCallback(
-    async (consultationId: string) => {
-      if (!user) return;
-      try {
-        await rejectConsultation(consultationId, user.uid);
-        setIncomingCall(null);
-        toast('Call passed to next available pharmacist');
-      } catch (e) {
-        console.error('Reject call error:', e);
-      }
-    },
-    [user]
-  );
+  const dismiss = () => {
+    if (!incomingCallId || pending.current) return;
+    if (legacy) {
+      void releaseLegacyRing(legacy.id, uid).catch(() => toast.error(t('common.errorMessage')));
+    } else {
+      setDismissed(ids => [...ids, incomingCallId]);
+    }
+  };
 
-  if (!isPharmacist || !isApproved || !incomingCall) {
-    return null;
-  }
-
-  return (
-    <IncomingCallNotification
-      consultation={incomingCall}
-      onAccept={handleAcceptCall}
-      onReject={handleRejectCall}
-    />
-  );
-};
-
-export default PharmacistIncomingCallListener;
+  if (!incomingCallId) return null;
+  return <IncomingCallNotification key={incomingCallId} count={legacy ? 1 : requests.length}
+    accepting={accepting} onAccept={accept} onReject={dismiss} />;
+}

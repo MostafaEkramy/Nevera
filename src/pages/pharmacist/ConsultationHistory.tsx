@@ -6,7 +6,7 @@ import type { Consultation } from '@/types';
 import ConsultationHistory from '@/components/consultation/ConsultationHistory';
 import Button from '@/components/ui/Button';
 
-function Records({ pharmacistId, reportsOnly }: { pharmacistId: string; reportsOnly: boolean }) {
+function Records({ pharmacistId }: { pharmacistId: string }) {
   const { t } = useTranslation();
   const [rows, setRows] = useState<Consultation[] | null>();
   const [attempt, setAttempt] = useState(0);
@@ -17,14 +17,14 @@ function Records({ pharmacistId, reportsOnly }: { pharmacistId: string; reportsO
     <div className="mx-auto max-w-5xl space-y-6 text-start">
       <header>
         <h1 className="font-serif text-2xl font-bold sm:text-3xl">
-          {t(reportsOnly ? 'pharmacist.sidebar.reports' : 'pharmacist.history.title')}
+          {t('pharmacist.sidebar.history')}
         </h1>
         <p className="mt-2 text-sm text-[var(--text-secondary)]">
-          {t(reportsOnly ? 'pharmacist.reports.overview' : 'pharmacist.reports.details')}
+          {t('pharmacist.reports.details')}
         </p>
       </header>
       {rows ? (
-        <ConsultationHistory consultations={rows} reportsOnly={reportsOnly} />
+        <ConsultationHistory consultations={rows} />
       ) : (
         <div role="status" className="flex flex-wrap items-center gap-3 text-sm">
           {t(rows === null ? 'pharmacist.reports.loadError' : 'common.loading')}
@@ -35,7 +35,7 @@ function Records({ pharmacistId, reportsOnly }: { pharmacistId: string; reportsO
   );
 }
 
-export default function PharmacistConsultationHistory({ reportsOnly = false }: { reportsOnly?: boolean }) {
+export default function PharmacistConsultationHistory() {
   const { user } = useAuth();
-  return user && <Records key={user.uid + (reportsOnly ? '/reports' : '/history')} pharmacistId={user.uid} reportsOnly={reportsOnly} />;
+  return user && <Records key={user.uid} pharmacistId={user.uid} />;
 }

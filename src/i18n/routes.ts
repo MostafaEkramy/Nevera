@@ -69,12 +69,8 @@ export const routeCopy = {
     ar: ['غرفة الاستشارة', 'أدر طلبات الانتظار والاستشارات الصوتية.'],
   },
   '/pharmacist/history': {
-    en: ['Consultation history', 'Review your completed sessions and reports.'],
-    ar: ['سجل الاستشارات', 'راجع الجلسات المكتملة وتقاريرك.'],
-  },
-  '/pharmacist/reports': {
-    en: ['My session reports', 'Complete outstanding reports and review reports sent to the admin.'],
-    ar: ['تقارير جلساتي', 'أكمل التقارير المطلوبة وراجع ما أرسلته للإدارة.'],
+    en: ['History and Report', 'Review sessions, complete pending reports and edit submitted reports.'],
+    ar: ['سجل الجلسات والتقارير', 'راجع تفاصيل الجلسات وأكمل التقارير المطلوبة وعدّل التقارير المرسلة.'],
   },
   '/pharmacist/profile': {
     en: ['Pharmacist profile', 'View and manage professional details.'],

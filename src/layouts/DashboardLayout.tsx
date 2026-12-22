@@ -19,7 +19,6 @@ import {
   Stethoscope,
   PhoneCall,
   History,
-  ClipboardList,
   UserCircle,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
@@ -53,7 +52,6 @@ export const DashboardLayout: React.FC = () => {
     { label: t('pharmacist.sidebar.dashboard'), path: '/pharmacist', icon: LayoutDashboard },
     { label: t('pharmacist.sidebar.consultationRoom'), path: '/pharmacist/consultation', icon: PhoneCall },
     { label: t('pharmacist.sidebar.history'), path: '/pharmacist/history', icon: History },
-    { label: t('pharmacist.sidebar.reports'), path: '/pharmacist/reports', icon: ClipboardList },
     { label: t('pharmacist.sidebar.profile'), path: '/pharmacist/profile', icon: UserCircle },
   ];
 

@@ -4,6 +4,7 @@ import {
   getDoc,
   getDocFromServer,
   getDocs,
+  getDocsFromServer,
   writeBatch,
   updateDoc,
   runTransaction,
@@ -12,13 +13,12 @@ import {
   where,
   orderBy,
   limit,
-  startAfter,
   serverTimestamp,
-  onSnapshot,
   Timestamp,
+  onSnapshot,
   type Unsubscribe,
 } from 'firebase/firestore';
-import { get as getRealtimeValue, onValue, ref as databaseRef } from 'firebase/database';
+import { onValue, ref as databaseRef } from 'firebase/database';
 import { auth, db, realtimeDb } from './firebase';
 import { canRateConsultation, isStarRating } from '@/utils/consultationRating';
 import type {
@@ -27,7 +27,6 @@ import type {
   Doctor,
   DoctorAppointment,
   SkincareRoutine,
-  PharmacistAvailability,
   PharmacistProfile,
 } from '@/types';
 
@@ -81,147 +80,6 @@ export async function requestConsultation(
   await batch.commit();
 
   return consultRef.id;
-}
-
-/**
- * Called by an available approved pharmacist to claim the oldest waiting consultation in the queue.
- * Uses bounded, indexed queries so queue work does not read all historical calls.
- */
-export async function tryClaimWaitingConsultation(
-  pharmacistId: string,
-  pharmacistName: string
-): Promise<string | null> {
-  try {
-    if (realtimeDb) {
-      const presence = await getRealtimeValue(databaseRef(realtimeDb, `pharmacistPresence/${pharmacistId}`));
-      if (!presence.exists()) return null;
-    } else {
-      const profileSnap = await getDoc(doc(db, 'pharmacistProfiles', pharmacistId));
-      if (!profileSnap.exists()) return null;
-      const profileData = profileSnap.data() as PharmacistProfile;
-      if (profileData.status !== 'approved' || profileData.availability === 'offline') return null;
-    }
-
-    // Read only active assignments, not the pharmacist's entire call history.
-    const myConsultsSnap = await getDocs(
-      query(
-        collection(db, 'consultations'),
-        where('pharmacistId', '==', pharmacistId)
-      )
-    );
-
-    const nowMs = Date.now();
-    let hasActiveCall = false;
-    for (const d of myConsultsSnap.docs) {
-      const c = d.data() as Consultation;
-      if (!['ringing', 'accepted', 'inCall'].includes(c.status)) continue;
-      if (c.status === 'ringing') {
-        const updatedAt = d.data().updatedAt;
-        const updatedMs = updatedAt instanceof Timestamp
-          ? updatedAt.toMillis()
-          : Date.parse(c.startedAt);
-        if (Number.isFinite(updatedMs) && nowMs - updatedMs > 45_000) {
-          await rejectConsultation(d.id, pharmacistId);
-          continue;
-        }
-      }
-      hasActiveCall = true;
-    }
-
-    if (hasActiveCall) {
-      return null;
-    }
-
-    const pharmRef = doc(db, 'pharmacistProfiles', pharmacistId);
-    // A busy customer request is claimed transactionally. Page through a
-    // bounded number of oldest requests when this pharmacist has rejected some.
-    let cursor: (typeof myConsultsSnap.docs)[number] | undefined;
-    let useOrderedQuery = true;
-    for (let page = 0; page < 10; page += 1) {
-      const pageQuery = useOrderedQuery
-        ? (cursor
-            ? query(
-                collection(db, 'consultations'),
-                where('status', '==', 'waiting'),
-                where('queueVersion', '==', 2),
-                orderBy('createdAt', 'asc'),
-                startAfter(cursor),
-                limit(50)
-              )
-            : query(
-                collection(db, 'consultations'),
-                where('status', '==', 'waiting'),
-                where('queueVersion', '==', 2),
-                orderBy('createdAt', 'asc'),
-                limit(50)
-              ))
-        : query(
-            collection(db, 'consultations'),
-            where('status', '==', 'waiting'),
-            where('queueVersion', '==', 2),
-            limit(50)
-          );
-      let waitingSnap;
-      try {
-        waitingSnap = await getDocs(pageQuery);
-      } catch (queryErr: unknown) {
-        if (useOrderedQuery && (queryErr as { code?: string })?.code === 'failed-precondition') {
-          useOrderedQuery = false;
-          waitingSnap = await getDocs(
-            query(
-              collection(db, 'consultations'),
-              where('status', '==', 'waiting'),
-              where('queueVersion', '==', 2),
-              limit(50)
-            )
-          );
-        } else {
-          throw queryErr;
-        }
-      }
-      if (waitingSnap.empty) return null;
-
-      const candidates = useOrderedQuery
-        ? waitingSnap.docs
-        : [...waitingSnap.docs].sort(
-            (a, b) =>
-              new Date((a.data() as Consultation).startedAt || 0).getTime() -
-              new Date((b.data() as Consultation).startedAt || 0).getTime()
-          );
-
-      for (const candidate of candidates) {
-        const data = candidate.data() as Omit<Consultation, 'id'>;
-        if ((data.rejectedBy || []).includes(pharmacistId)) continue;
-        const consultRef = doc(db, 'consultations', candidate.id);
-        const claimed = await runTransaction(db, async (tx) => {
-          const freshConsult = await tx.get(consultRef);
-          const freshPharm = await tx.get(pharmRef);
-          if (!freshConsult.exists() || !freshPharm.exists()) return false;
-
-          const cData = freshConsult.data() as Consultation;
-          const pData = freshPharm.data() as PharmacistProfile;
-          if (cData.status !== 'waiting' || pData.status !== 'approved' || pData.availability !== 'available') return false;
-
-          tx.update(pharmRef, { availability: 'busy', updatedAt: serverTimestamp() });
-          tx.update(consultRef, {
-            pharmacistId,
-            pharmacistName,
-            status: 'ringing',
-            updatedAt: serverTimestamp(),
-          });
-          return true;
-        });
-        if (claimed) return candidate.id;
-      }
-
-      if (!useOrderedQuery || waitingSnap.size < 50) return null;
-      cursor = waitingSnap.docs[waitingSnap.docs.length - 1];
-    }
-    return null;
-  } catch (err) {
-    console.warn('Error claiming waiting consultation:', err);
-    return null;
-  }
 }
 
 export async function getConsultationIntake(consultationId: string) {
@@ -288,50 +146,63 @@ export async function bookDoctorReferral(
   return appointmentRef.id;
 }
 
+// No reservation on notification. The first confirmed click claims both the
+// request and this pharmacist's availability in the same Firestore commit.
 export async function acceptConsultation(
   consultationId: string,
-  pharmacistId?: string,
-  pharmacistName?: string
-): Promise<void> {
-  const consultRef = doc(db, 'consultations', consultationId);
-  const updateData: Record<string, unknown> = {
-    status: 'inCall',
-    startedAt: new Date().toISOString(),
-    updatedAt: serverTimestamp(),
-  };
-  if (pharmacistId) {
-    updateData.pharmacistId = pharmacistId;
+  pharmacistId: string,
+  pharmacistName: string
+): Promise<boolean> {
+  if (auth.currentUser?.uid !== pharmacistId) return false;
+  const call = doc(db, 'consultations', consultationId);
+  const profile = doc(db, 'pharmacistProfiles', pharmacistId);
+  try {
+    return await runTransaction(db, async tx => {
+      const session = (await tx.get(call)).data() as Consultation | undefined;
+      if (!session || session.customerId === pharmacistId) return false;
+      // Finish rings assigned by the previous release without creating new ones.
+      const legacyRing = session.status === 'ringing' && session.pharmacistId === pharmacistId;
+      if (!legacyRing && (session.status !== 'waiting' || session.queueVersion !== 2 || session.pharmacistId !== '')) {
+        return false;
+      }
+      const account = (await tx.get(profile)).data();
+      if (account?.status !== 'approved' || (!legacyRing && account.availability !== 'available')) return false;
+      tx.update(profile, { availability: 'busy', updatedAt: serverTimestamp() });
+      tx.update(call, {
+        status: 'inCall',
+        pharmacistId,
+        pharmacistName,
+        startedAt: new Date().toISOString(),
+        updatedAt: serverTimestamp(),
+      });
+      return true;
+    });
+  } catch (error) {
+    // The winner is now the only pharmacist allowed to read the session.
+    // Distinguish a lost race from a rejected write to a still-open request.
+    if ((error as { code?: string }).code !== 'permission-denied') throw error;
+    const latest = await getDocFromServer(call).catch(readError => {
+      if (readError.code === 'permission-denied') return null;
+      throw readError;
+    });
+    if (!latest?.exists() || !['waiting', 'ringing'].includes(latest.data().status)) return false;
+    if ((await getDocFromServer(profile)).data()?.availability === 'busy') return false;
+    throw error;
   }
-  if (pharmacistName) {
-    updateData.pharmacistName = pharmacistName;
-  }
-
-  await updateDoc(consultRef, updateData);
 }
 
-export async function rejectConsultation(
-  consultationId: string,
-  pharmacistId: string
-): Promise<void> {
-  const consultRef = doc(db, 'consultations', consultationId);
-
-  // Put consultation back in queue and record rejecting pharmacist so it isn't immediately re-routed to them
-  await updateDoc(consultRef, {
-    status: 'waiting',
-    pharmacistId: '',
-    pharmacistName: '',
-    rejectedBy: arrayUnion(pharmacistId),
-    updatedAt: serverTimestamp(),
-  });
-
-  // Free up pharmacist
-  if (pharmacistId) {
-    await updateDoc(doc(db, 'pharmacistProfiles', pharmacistId), {
-      availability: 'available',
-      updatedAt: serverTimestamp(),
+// Only pre-upgrade calls have a private ring to release. Ignoring a shared
+// waiting request never removes it from another pharmacist's screen.
+export async function releaseLegacyRing(consultationId: string, pharmacistId: string) {
+  const ref = doc(db, 'consultations', consultationId);
+  await runTransaction(db, async tx => {
+    const current = (await tx.get(ref)).data();
+    if (current?.status !== 'ringing' || current.pharmacistId !== pharmacistId) return;
+    tx.update(ref, {
+      status: 'waiting', pharmacistId: '', pharmacistName: '',
+      rejectedBy: arrayUnion(pharmacistId), updatedAt: serverTimestamp(),
     });
-  }
-
+  });
 }
 
 export async function endConsultation(
@@ -341,7 +212,7 @@ export async function endConsultation(
 ): Promise<void> {
   const consultRef = doc(db, 'consultations', consultationId);
   // Both participants may hang up together. Keep the first completed record.
-  const pharmacistId = await runTransaction(db, async tx => {
+  await runTransaction(db, async tx => {
     const session = (await tx.get(consultRef)).data() as Consultation | undefined;
     if (!session || !['inCall', 'accepted', 'ended'].includes(session.status)) {
       throw new Error('Consultation is not active');
@@ -355,7 +226,6 @@ export async function endConsultation(
         ...(notes === undefined ? {} : { notes }),
       });
     }
-    return session.pharmacistId;
   }).catch(async error => {
     // Rules may reject the second hang-up before the SDK retries its transaction.
     // Only accept a confirmed completion of this participant's own call.
@@ -364,16 +234,7 @@ export async function endConsultation(
     const uid = auth.currentUser?.uid;
     if (!uid || saved?.status !== 'ended' ||
         (saved.customerId !== uid && saved.pharmacistId !== uid)) throw error;
-    return saved.pharmacistId;
   });
-
-  // Mark the pharmacist available only after the consultation is ended, and
-  // only when this browser belongs to the assigned pharmacist.
-  if (pharmacistId && auth.currentUser?.uid === pharmacistId) {
-    await setPharmacistAvailability(pharmacistId, 'available').catch((error) => {
-      console.warn('Could not restore pharmacist availability:', error);
-    });
-  }
 }
 
 export async function rateConsultation(consultationId: string, stars: number) {
@@ -401,11 +262,15 @@ export async function addConsultationNotes(
   });
 }
 
-export async function cancelConsultationRequest(consultationId: string): Promise<void> {
-  const consultRef = doc(db, 'consultations', consultationId);
-  await updateDoc(consultRef, {
-    status: 'cancelled',
-    updatedAt: serverTimestamp(),
+export async function cancelConsultationRequest(consultationId: string): Promise<boolean> {
+  const ref = doc(db, 'consultations', consultationId);
+  return runTransaction(db, async tx => {
+    const current = (await tx.get(ref)).data();
+    if (!current || current.customerId !== auth.currentUser?.uid) return false;
+    if (current.status === 'cancelled') return true;
+    if (!['waiting', 'ringing'].includes(current.status)) return false;
+    tx.update(ref, { status: 'cancelled', updatedAt: serverTimestamp() });
+    return true;
   });
 }
 
@@ -457,50 +322,31 @@ export function subscribeToConsultation(
   };
 }
 
-export function subscribeToPharmacistIncoming(
+function assignedQuery(pharmacistId: string, activeOnly: boolean) {
+  const assigned = query(collection(db, 'consultations'), where('pharmacistId', '==', pharmacistId));
+  return activeOnly ? query(assigned, where('status', 'in', ['ringing', 'accepted', 'inCall'])) : assigned;
+}
+
+function activeSessions(docs: { id: string; data(): Record<string, unknown> }[]) {
+  return docs.map(d => ({ ...d.data(), id: d.id } as Consultation))
+    .filter(s => ['ringing', 'accepted', 'inCall'].includes(s.status));
+}
+
+export function subscribeToActiveConsultations(
   pharmacistId: string,
-  onIncoming: (consultation: Consultation | null) => void,
-  onSessions?: (sessions: Consultation[] | null) => void
+  onUpdate: (sessions: Consultation[]) => void
 ): Unsubscribe {
-  // Reuse the assigned sessions already read here for the live dashboard totals.
-  const q = query(
-    collection(db, 'consultations'),
-    where('pharmacistId', '==', pharmacistId)
-  );
-  return onSnapshot(
-    q,
-    (snap) => {
-      const sessions = snap.docs.map(d => ({ ...d.data(), id: d.id } as Consultation));
-      onSessions?.(sessions);
-      const latest = sessions
-        .filter((c) => c.status === 'ringing')
-        .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime())[0];
-
-      if (!latest) {
-        onIncoming(null);
-        return;
-      }
-
-      getDoc(doc(db, 'consultationPrivateData', latest.id))
-        .then((privateSnap) => {
-          const privateData = privateSnap.exists() ? privateSnap.data() : undefined;
-          onIncoming({
-            ...latest,
-            ...(privateData?.customerIntake ? { customerIntake: privateData.customerIntake } : {}),
-            ...(privateData?.customerSkinSummary ? { customerSkinSummary: privateData.customerSkinSummary } : {}),
-          });
-        })
-        .catch((error) => {
-          console.warn('Could not load assigned consultation details:', error);
-          onIncoming(latest);
-        });
-    },
-    (err) => {
-      console.error('Pharmacist incoming call listener error:', err);
-      onSessions?.(null);
-      onIncoming(null);
-    }
-  );
+  let unsubscribe: Unsubscribe;
+  const listen = (indexed: boolean) => {
+    unsubscribe = onSnapshot(assignedQuery(pharmacistId, indexed), { includeMetadataChanges: true }, snap => {
+      if (!snap.metadata.fromCache && !snap.metadata.hasPendingWrites) onUpdate(activeSessions(snap.docs));
+    }, err => {
+      if (indexed && err.code === 'failed-precondition') listen(false);
+      else console.warn('Could not read active consultations:', err.code);
+    });
+  };
+  listen(true);
+  return () => unsubscribe();
 }
 
 export function subscribeToWaitingQueue(
@@ -526,9 +372,11 @@ export function subscribeToWaitingQueue(
   const startListener = (q: typeof orderedQuery, allowFallback: boolean) => {
     activeUnsub = onSnapshot(
       q,
+      { includeMetadataChanges: true },
       (snap) => {
+        if (snap.metadata.fromCache) return onUpdate([]);
         const list = snap.docs
-          .map((d) => ({ id: d.id, ...(d.data() as Omit<Consultation, 'id'>) }))
+          .map((d) => ({ ...d.data(), id: d.id } as Consultation))
           .sort((a, b) => new Date(a.startedAt).getTime() - new Date(b.startedAt).getTime());
         onUpdate(list);
       },
@@ -538,7 +386,8 @@ export function subscribeToWaitingQueue(
           startListener(fallbackQuery, false);
           return;
         }
-        console.error('Waiting queue subscription error:', err);
+        onUpdate([]);
+        console.warn('Waiting queue subscription error:', err.code);
       }
     );
   };
@@ -551,50 +400,25 @@ export function subscribeToWaitingQueue(
   };
 }
 
-/** Reconcile a pharmacist's busy flag after a ringing request is cancelled or expires. */
-export async function restorePharmacistAvailabilityIfIdle(pharmacistId: string): Promise<void> {
-  const activeQuery = query(
-    collection(db, 'consultations'),
-    where('pharmacistId', '==', pharmacistId)
-  );
-  const activeCalls = await getDocs(activeQuery);
-  const nowMs = Date.now();
-  let hasActiveCall = false;
-
-  for (const call of activeCalls.docs) {
-    const data = call.data() as Consultation;
-    if (!['ringing', 'accepted', 'inCall'].includes(data.status)) continue;
-    if (data.status === 'ringing') {
-      const timestamp = call.data().updatedAt;
-      const updatedMs = timestamp instanceof Timestamp ? timestamp.toMillis() : Date.parse(data.startedAt);
-      if (Number.isFinite(updatedMs) && nowMs - updatedMs > 45_000) {
-        await rejectConsultation(call.id, pharmacistId);
-        continue;
-      }
-    }
-    hasActiveCall = true;
-  }
-
-  if (!hasActiveCall) await setPharmacistAvailability(pharmacistId, 'available');
-}
-
-export function subscribeToPharmacistProfile(
-  pharmacistId: string,
-  onUpdate: (profile: PharmacistProfile | null) => void
-): Unsubscribe {
-  return onSnapshot(
-    doc(db, 'pharmacistProfiles', pharmacistId),
-    (snap) => {
-      if (snap.exists()) {
-        onUpdate(snap.data() as PharmacistProfile);
-      } else {
-        onUpdate(null);
-      }
-    },
-    (err) => {
-      console.error('Pharmacist profile subscription error:', err);
-    }
-  );
+// Never release a busy profile on a stale snapshot or after a different tab
+// has accepted another request. Called only when the open-session list is empty.
+export async function restorePharmacistAvailabilityIfIdle(pharmacistId: string) {
+  const ref = doc(db, 'pharmacistProfiles', pharmacistId);
+  const before = (await getDocFromServer(ref)).data();
+  if (before?.status !== 'approved' || before.availability === 'available') return;
+  const snapshot = await getDocsFromServer(assignedQuery(pharmacistId, true)).catch(error => {
+    if (error.code !== 'failed-precondition') throw error;
+    return getDocsFromServer(assignedQuery(pharmacistId, false));
+  });
+  if (activeSessions(snapshot.docs).length > 0) return;
+  await runTransaction(db, async tx => {
+    const current = (await tx.get(ref)).data();
+    if (current?.status !== 'approved' || current.availability !== before.availability) return;
+    if (before.updatedAt instanceof Timestamp
+      ? !before.updatedAt.isEqual(current.updatedAt)
+      : current.updatedAt !== before.updatedAt) return;
+    tx.update(ref, { availability: 'available', updatedAt: serverTimestamp() });
+  });
 }
 
 export function subscribeToPharmacistPresence(
@@ -620,17 +444,6 @@ export function subscribeToPharmacistPresence(
     (snapshot) => onUpdate(snapshot.exists()),
     () => onUpdate(false)
   );
-}
-
-export async function setPharmacistAvailability(
-  pharmacistId: string,
-  availability: PharmacistAvailability
-): Promise<void> {
-  const docRef = doc(db, 'pharmacistProfiles', pharmacistId);
-  await updateDoc(docRef, {
-    availability,
-    updatedAt: serverTimestamp(),
-  });
 }
 
 export type AdminConsultation = Consultation & { intakeUnavailable?: boolean };

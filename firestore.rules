@@ -327,13 +327,23 @@ service cloud.firestore {
          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'endedAt', 'duration', 'updatedAt']))
       );
 
-      // The approved pharmacist claims a waiting session and becomes busy atomically.
+      // Waiting requests are broadcast. Only an available, approved pharmacist
+      // can accept for themselves, and only in a single atomic write with busy.
       allow update: if isApprovedPharmacist() &&
         resource.data.status == 'waiting' &&
-        request.resource.data.status == 'ringing' &&
+        resource.data.queueVersion == 2 &&
+        resource.data.pharmacistId == '' &&
+        resource.data.customerId != request.auth.uid &&
+        request.resource.data.status == 'inCall' &&
         request.resource.data.pharmacistId == request.auth.uid &&
+        request.resource.data.pharmacistName is string &&
+        request.resource.data.pharmacistName.size() > 0 &&
+        request.resource.data.pharmacistName.size() <= 256 &&
+        request.resource.data.startedAt is string &&
+        request.resource.data.updatedAt == request.time &&
+        get(/databases/$(database)/documents/pharmacistProfiles/$(request.auth.uid)).data.availability == 'available' &&
         getAfter(/databases/$(database)/documents/pharmacistProfiles/$(request.auth.uid)).data.availability == 'busy' &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pharmacistId', 'pharmacistName', 'status', 'updatedAt']);
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pharmacistId', 'pharmacistName', 'status', 'startedAt', 'updatedAt']);
 
       // Check approval only once across lifecycle, notes, reports and referral writes.
       allow update: if isApprovedPharmacist() && resource.data.pharmacistId == request.auth.uid && (

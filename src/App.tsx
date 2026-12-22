@@ -50,9 +50,10 @@ const DoctorsManagement = lazy(() => import('@/pages/admin/DoctorsManagement'));
 export const App: React.FC = () => {
   const { t } = useTranslation();
   return (
-    <Suspense fallback={<LoadingSpinner fullScreen message={t('shopUI.loading')} />}>
+    <>
       <PharmacistIncomingCallListener />
       <PharmacistPresenceTracker />
+      <Suspense fallback={<LoadingSpinner fullScreen message={t('shopUI.loading')} />}>
       <Routes>
         {/* Public Main Website with Exactly 4 Main Primary Sections */}
         <Route element={<MainLayout />}>
@@ -120,8 +121,8 @@ export const App: React.FC = () => {
           <Route index element={<PharmacistDashboard />} />
           <Route path="consultation" element={<ConsultationRoom />} />
           <Route path="history" element={<PharmacistConsultationHistory />} />
-          <Route path="reports" element={<PharmacistConsultationHistory reportsOnly />} />
-          <Route path="routines" element={<Navigate to="/pharmacist/reports" replace />} />
+          <Route path="reports" element={<Navigate to="/pharmacist/history?status=pending" replace />} />
+          <Route path="routines" element={<Navigate to="/pharmacist/history" replace />} />
           <Route path="profile" element={<PharmacistProfile />} />
         </Route>
 
@@ -146,7 +147,8 @@ export const App: React.FC = () => {
           <Route path="doctors" element={<DoctorsManagement />} />
         </Route>
       </Routes>
-    </Suspense>
+      </Suspense>
+    </>
   );
 };
 
