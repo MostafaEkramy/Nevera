@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
+  ClipboardList,
   PhoneCall,
   Sparkles,
   ShieldCheck,
@@ -12,6 +13,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import { requestConsultation } from '@/services/consultations';
 import type { Consultation } from '@/types';
 import Button from '@/components/ui/Button';
+import AgeField from '@/components/consultation/AgeField';
+import { isValidAge } from '@/utils/ageInput';
 import ConsultationQueue from '@/components/consultation/ConsultationQueue';
 import RatingDialog from '@/components/consultation/RatingDialog';
 import { canRateConsultation } from '@/utils/consultationRating';
@@ -47,7 +50,7 @@ export const ConsultationPage: React.FC = () => {
 
   const handleSubmitIntake = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!user || !patientName.trim() || !patientAge || !patientProblem.trim()) return;
+    if (!user || !patientName.trim() || !isValidAge(patientAge) || !patientProblem.trim()) return;
     setRequesting(true);
     try {
       const skinSummary = customerProfile
@@ -138,22 +141,25 @@ export const ConsultationPage: React.FC = () => {
           </div>
 
           {intakeOpen && (
-            <form onSubmit={handleSubmitIntake} className="w-full max-w-xl text-start rounded-2xl border border-white/40 bg-white p-5 text-stone-900 shadow-xl">
-              <h2 className="mb-4 font-serif text-lg font-bold">{t('shopUI.patient')}</h2>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label className="flex flex-col gap-1.5 text-xs font-semibold">{t('shopUI.name')}
-                  <input required value={patientName} onChange={(e) => setPatientName(e.target.value)} className="h-10 rounded-xl border border-stone-300 px-3 font-normal" />
+            <form onSubmit={handleSubmitIntake} className="w-full max-w-xl rounded-2xl bg-white p-4 text-start text-burgundy-deep shadow-xl sm:p-6">
+              <h2 className="mb-5 flex items-center gap-3 border-b border-[var(--border-subtle)] pb-4 font-serif text-xl font-bold">
+                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-cream text-burgundy-primary">
+                  <ClipboardList aria-hidden="true" className="size-5" />
+                </span>
+                {t('shopUI.patient')}
+              </h2>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_minmax(12rem,0.8fr)]">
+                <label className="flex min-w-0 flex-col gap-1.5 text-sm font-semibold">{t('shopUI.name')}
+                  <input required maxLength={120} autoComplete="name" value={patientName} onChange={(e) => setPatientName(e.target.value)} className="h-12 min-w-0 rounded-xl border px-3 text-base font-normal outline-none focus:border-burgundy-primary focus:ring-2 focus:ring-burgundy-primary/15" />
                 </label>
-                <label className="flex flex-col gap-1.5 text-xs font-semibold">{t('shopUI.age')}
-                  <input required type="number" min="1" max="120" value={patientAge} onChange={(e) => setPatientAge(e.target.value)} className="h-10 rounded-xl border border-stone-300 px-3 font-normal" />
-                </label>
+                <AgeField value={patientAge} onChange={setPatientAge} />
               </div>
-              <label className="mt-3 flex flex-col gap-1.5 text-xs font-semibold">{t('shopUI.problem')}
-                <textarea required rows={3} maxLength={2000} value={patientProblem} onChange={(e) => setPatientProblem(e.target.value)} className="rounded-xl border border-stone-300 px-3 py-2 font-normal" />
+              <label className="mt-4 flex flex-col gap-1.5 text-sm font-semibold">{t('shopUI.problem')}
+                <textarea required rows={3} maxLength={2000} value={patientProblem} onChange={(e) => setPatientProblem(e.target.value)} className="resize-y rounded-xl border px-3 py-2 text-base font-normal outline-none focus:border-burgundy-primary focus:ring-2 focus:ring-burgundy-primary/15" />
               </label>
-              <div className="mt-4 flex flex-wrap gap-2">
-                <Button type="submit" loading={requesting} className="font-semibold">{t('shopUI.send')}</Button>
-                <Button type="button" variant="ghost" onClick={() => setIntakeOpen(false)}>{t('shopUI.cancel')}</Button>
+              <div className="mt-5 flex flex-wrap gap-2">
+                <Button type="submit" loading={requesting} className="min-h-11 flex-1 font-semibold sm:flex-none">{t('shopUI.send')}</Button>
+                <Button type="button" variant="ghost" className="min-h-11" onClick={() => setIntakeOpen(false)}>{t('shopUI.cancel')}</Button>
               </div>
             </form>
           )}
