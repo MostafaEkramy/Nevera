@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getBrands } from '@/services/products';
+import { publicBrands } from '@/services/products';
 import type { Brand } from '@/types';
 import { useLanguage } from '@/contexts/LanguageContext';
 
@@ -10,7 +10,7 @@ export const PopularBrands: React.FC = () => {
   const [brands, setBrands] = useState<Brand[]>([]);
 
   useEffect(() => {
-    getBrands().then(setBrands);
+    publicBrands().then(setBrands);
   }, []);
 
   if (brands.length === 0) return null;

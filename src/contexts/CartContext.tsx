@@ -31,7 +31,11 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     try {
-      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(items));
+      const compact = items.map(({ product, quantity }) => {
+        const { thumbnail, images, ...details } = product;
+        return { product: { ...details, images: thumbnail ? [thumbnail] : images?.slice(0, 1) ?? [] }, quantity };
+      });
+      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(compact));
     } catch (e) {
       console.error('Failed to save cart to localStorage:', e);
     }

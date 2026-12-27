@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Warehouse, AlertTriangle, CheckCircle, Save } from 'lucide-react';
-import { getProducts, updateStock } from '@/services/products';
+import { freshCatalogIndex } from '@/services/catalog';
+import { recoverProductImage, updateStock } from '@/services/products';
 import type { Product } from '@/types';
 import SearchInput from '@/components/ui/SearchInput';
 import Button from '@/components/ui/Button';
@@ -16,15 +17,16 @@ export const InventoryManagement: React.FC = () => {
 
   const loadData = () => {
     setLoading(true);
-    getProducts({ pageSize: 100 })
+    freshCatalogIndex()
       .then((res) => {
-        setProducts(res.products);
+        setProducts(res);
         const map: Record<string, number> = {};
-        res.products.forEach((p) => {
+        res.forEach((p) => {
           map[p.id] = p.stock;
         });
         setStockEdits(map);
       })
+      .catch(() => toast.error(t('catalog.unavailable')))
       .finally(() => setLoading(false));
   };
 
@@ -93,6 +95,8 @@ export const InventoryManagement: React.FC = () => {
                       <div className="flex items-center gap-3">
                         <img
                           src={p.images?.[0]}
+                          loading="lazy"
+                          onError={event => void recoverProductImage(event.currentTarget, p.id)}
                           alt=""
                           className="w-9 h-9 rounded-lg object-cover shrink-0 bg-stone-100"
                         />

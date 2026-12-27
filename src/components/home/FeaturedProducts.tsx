@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowRight, ShoppingBag, Sparkles } from 'lucide-react';
 import type { Product } from '@/types';
-import { getProducts } from '@/services/products';
+import { homeProducts } from '@/services/catalog';
 import ProductCarousel from './ProductCarousel';
 import Button from '@/components/ui/Button';
 import { useCart } from '@/contexts/CartContext';
@@ -15,11 +15,12 @@ export const FeaturedProducts: React.FC = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    getProducts({ sortBy: 'featured' })
-      .then((res) => {
-        setProducts(res.products);
-      })
-      .finally(() => setLoading(false));
+    let active = true;
+    homeProducts()
+      .then(items => { if (active) setProducts(items); })
+      .catch(() => { if (active) setProducts([]); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, []);
 
   return (

@@ -68,6 +68,7 @@ export interface Product {
   price: number;
   originalPrice: number;
   images: string[];
+  thumbnail?: string;
   categoryId: string;
   brandId: string;
   stock: number;

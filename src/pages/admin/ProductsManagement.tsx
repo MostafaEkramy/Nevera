@@ -2,13 +2,15 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Plus, Edit2, Trash2, Package, Sparkles, Upload, X, Loader2 } from 'lucide-react';
 import {
-  getProducts,
+  getProduct,
+  recoverProductImage,
   createProduct,
   updateProduct,
   deleteProduct,
   getCategories,
   getBrands,
 } from '@/services/products';
+import { freshCatalogIndex } from '@/services/catalog';
 import type { Product, Category, Brand } from '@/types';
 import { formatPrice } from '@/utils/helpers';
 import { compressImageToBase64 } from '@/utils/imageUpload';
@@ -50,12 +52,13 @@ export const ProductsManagement: React.FC = () => {
 
   const loadData = () => {
     setLoading(true);
-    Promise.all([getProducts({ pageSize: 100 }), getCategories(), getBrands()])
+    Promise.all([freshCatalogIndex(), getCategories(), getBrands()])
       .then(([prodRes, cats, brs]) => {
-        setProducts(prodRes.products);
+        setProducts(prodRes);
         setCategories(cats);
         setBrands(brs);
       })
+      .catch(() => toast.error(t('catalog.unavailable')))
       .finally(() => setLoading(false));
   };
 
@@ -79,7 +82,16 @@ export const ProductsManagement: React.FC = () => {
     setModalOpen(true);
   };
 
-  const openEditModal = (p: Product) => {
+  const [opening, setOpening] = useState(false);
+  const openEditModal = async (item: Product) => {
+    if (opening) return;
+    setOpening(true);
+    const p = await getProduct(item.id);
+    setOpening(false);
+    if (!p) {
+      toast.error(t('catalog.unavailable'));
+      return;
+    }
     setEditingProduct(p);
     setName(p.name);
     setNameAr(p.nameAr || '');
@@ -190,7 +202,7 @@ export const ProductsManagement: React.FC = () => {
           </p>
         </div>
 
-        <Button onClick={openCreateModal} icon={Plus}>
+        <Button disabled={opening} onClick={openCreateModal} icon={Plus}>
           {t('admin.products.add')}
         </Button>
       </div>
@@ -214,6 +226,8 @@ export const ProductsManagement: React.FC = () => {
                   <div className="flex items-center gap-3">
                     <img
                       src={p.images?.[0]}
+                      loading="lazy"
+                      onError={event => void recoverProductImage(event.currentTarget, p.id)}
                       alt=""
                       className="w-10 h-10 rounded-lg object-cover shrink-0 bg-stone-100"
                     />
@@ -251,6 +265,7 @@ export const ProductsManagement: React.FC = () => {
                 <td className="py-3.5 px-3 text-end">
                   <div className="flex items-center justify-end gap-2">
                     <button
+                      disabled={opening}
                       onClick={() => openEditModal(p)}
                       className="p-1.5 rounded-lg text-stone-500 hover:text-burgundy-primary hover:bg-stone-100 dark:hover:bg-stone-800"
                     >

@@ -13,7 +13,7 @@ import {
   getActiveDoctors,
   bookDoctorReferral,
 } from '@/services/consultations';
-import { getProducts } from '@/services/products';
+import { catalogIndex } from '@/services/catalog';
 import type { Consultation, CustomerProfile, Doctor, Product } from '@/types';
 import CustomerInfo from '@/components/pharmacist/CustomerInfo';
 import ConsultationNotes from '@/components/pharmacist/ConsultationNotes';
@@ -86,8 +86,11 @@ function SessionRoom({ initialConsultationId }: { initialConsultationId?: string
   }, [user, initialConsultationId]);
 
   useEffect(() => {
-    getProducts({ pageSize: 20 }).then((res) => setStoreProducts(res.products));
-  }, []);
+    let current = true;
+    catalogIndex().then(items => { if (current) setStoreProducts(items); })
+      .catch(() => { if (current) toast.error(t('catalog.unavailable')); });
+    return () => { current = false; };
+  }, [t]);
 
   useEffect(() => {
     if (!resolvedConsultationId || !user) return;

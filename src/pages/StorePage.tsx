@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SlidersHorizontal, Sparkles } from 'lucide-react';
-import type { Product, Category, Brand } from '@/types';
-import { readActiveProducts, selectProducts, getCategories, getBrands } from '@/services/products';
+import type { Category, Brand } from '@/types';
+import { publicCategories, publicBrands } from '@/services/products';
+import { storePage, type CatalogPage, type GetProductsOptions } from '@/services/catalog';
 import ProductGrid from '@/components/store/ProductGrid';
 import ProductFilters from '@/components/store/ProductFilters';
 import ProductSort, { type SortOption } from '@/components/store/ProductSort';
@@ -12,12 +13,8 @@ import Button from '@/components/ui/Button';
 export const StorePage: React.FC = () => {
   const { t } = useTranslation();
 
-  const [catalog, setCatalog] = useState<Product[]>([]);
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
   const [categories, setCategories] = useState<Category[]>([]);
   const [brands, setBrands] = useState<Brand[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
 
   // Filters State
   const [selectedCategory, setSelectedCategory] = useState<string>('');
@@ -29,29 +26,20 @@ export const StorePage: React.FC = () => {
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState<boolean>(false);
 
   useEffect(() => {
-    Promise.all([getCategories(), getBrands()]).then(([cats, brs]) => {
+    Promise.all([publicCategories(), publicBrands()]).then(([cats, brs]) => {
       setCategories(cats);
       setBrands(brs);
     });
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    readActiveProducts()
-      .then(items => { if (active) setCatalog(items); })
-      .catch(() => { if (active) setFailed(true); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [attempt]);
-
-  const products = useMemo(() => selectProducts(catalog, {
+  const options = useMemo(() => ({
     categoryId: selectedCategory,
     brandId: selectedBrand,
     searchTerm,
     minPrice: minPrice === '' ? undefined : Number(minPrice),
     maxPrice: maxPrice === '' ? undefined : Number(maxPrice),
     sortBy,
-  }), [catalog, selectedCategory, selectedBrand, minPrice, maxPrice, searchTerm, sortBy]);
+  }), [selectedCategory, selectedBrand, minPrice, maxPrice, searchTerm, sortBy]);
 
   const handleResetFilters = () => {
     setSelectedCategory('');
@@ -164,23 +152,82 @@ export const StorePage: React.FC = () => {
 
         {/* Product Grid Area */}
         <div className="lg:col-span-3">
-          {failed ? (
-            <div role="alert" className="py-12 text-center">
-              <p className="mb-4">{t('catalog.unavailable')}</p>
-              <Button onClick={() => { setLoading(true); setFailed(false); setAttempt(n => n + 1); }}>
-                {t('common.retry')}
-              </Button>
-            </div>
-          ) : (
-            <>
-              <p className="mb-6 px-1 text-xs text-[var(--text-muted)]">{products.length} {t('store.results')}</p>
-              <ProductGrid products={products} loading={loading} />
-            </>
-          )}
+          <CatalogResults key={JSON.stringify(options)} options={options} />
         </div>
       </div>
     </div>
   );
 };
+
+function CatalogResults({ options }: { options: GetProductsOptions }) {
+  const { t } = useTranslation();
+  const [page, setPage] = useState<CatalogPage>({ products: [], total: 0 });
+  const [moreFailed, setMoreFailed] = useState(false);
+  const sentinel = useRef<HTMLDivElement>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [loading, setLoading] = useState<boolean>(true);
+
+  useEffect(() => {
+    let active = true;
+    storePage(options)
+      .then(result => { if (active) setPage(result); })
+      .catch(() => { if (active) setFailed(true); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [options, attempt]);
+
+  useEffect(() => {
+    if (loading || !page.next || !sentinel.current || moreFailed) return;
+    let active = true;
+    let pending = false;
+    const loadNext = async () => {
+      if (pending || !active) return;
+      pending = true;
+      try {
+        const result = await storePage(options, page.next);
+        if (!active) return;
+        const seen = new Set(page.products.map(item => item.id));
+        const products = [...page.products, ...result.products.filter(item => !seen.has(item.id))];
+        setPage({ products, total: result.total, next: products.length < result.total ? result.next : undefined });
+      } catch {
+        if (active) setMoreFailed(true);
+      }
+    };
+    if (typeof IntersectionObserver === 'undefined') {
+      void loadNext();
+      return () => { active = false; };
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) void loadNext();
+    }, { rootMargin: '160px' });
+    observer.observe(sentinel.current);
+    return () => { active = false; observer.disconnect(); };
+  }, [page, options, loading, moreFailed]);
+
+  if (failed) {
+    return (
+      <div role="alert" className="py-12 text-center">
+        <p className="mb-4">{t('catalog.unavailable')}</p>
+        <Button onClick={() => { setLoading(true); setFailed(false); setAttempt(n => n + 1); }}>
+          {t('common.retry')}
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <>
+      <p className="mb-6 px-1 text-xs text-[var(--text-muted)]">{page.total} {t('store.results')}</p>
+      <ProductGrid products={page.products} loading={loading} />
+      {page.next && (
+        <div ref={sentinel} className="text-center" aria-live="polite">
+          {moreFailed ? (
+            <Button onClick={() => setMoreFailed(false)}>{t('common.retry')}</Button>
+          ) : <span className="sr-only">{t('store.loadMore')}</span>}
+        </div>
+      )}
+    </>
+  );
+}
 
 export default StorePage;

@@ -151,6 +151,7 @@ const en = {
     nameAZ: 'Name: A-Z',
     clearFilters: 'Clear Filters',
     results: 'Results',
+    loadMore: 'Load more products',
     noResults: 'No products found matching your criteria',
     addToCart: 'Add to Cart',
     outOfStock: 'Out of Stock',

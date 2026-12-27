@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2, UserCheck, X, ShieldCheck } from 'lucide-react';
 import {
-  subscribeToConsultation,
+  subscribeToConsultationStatus,
   cancelConsultationRequest,
 } from '@/services/consultations';
 import type { Consultation } from '@/types';
@@ -25,7 +25,7 @@ export const ConsultationQueue: React.FC<ConsultationQueueProps> = ({
   const [waitTimer, setWaitTimer] = useState(0);
   const connectedRef = useRef(false);
   const onConnectedRef = useRef(onConnected);
-  onConnectedRef.current = onConnected;
+  useEffect(() => { onConnectedRef.current = onConnected; }, [onConnected]);
 
   useEffect(() => {
     const timer = setInterval(() => setWaitTimer((prev) => prev + 1), 1000);
@@ -36,7 +36,7 @@ export const ConsultationQueue: React.FC<ConsultationQueueProps> = ({
     if (!consultationId) return;
     connectedRef.current = false;
 
-    const unsubscribe = subscribeToConsultation(consultationId, (data) => {
+    const unsubscribe = subscribeToConsultationStatus(consultationId, (data) => {
       setConsultation(data);
       if ((data.status === 'inCall' || data.status === 'accepted') && !connectedRef.current) {
         connectedRef.current = true;

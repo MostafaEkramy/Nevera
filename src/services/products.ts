@@ -9,8 +9,9 @@ import {
   query,
   where,
   serverTimestamp,
-  type DocumentSnapshot,
 } from 'firebase/firestore';
+import { cachedCatalog, invalidateCatalog } from './catalogCache';
+import { productThumbnail } from '@/utils/imageUpload';
 import { db } from './firebase';
 import type { Product, Category, Brand } from '@/types';
 
@@ -275,103 +276,32 @@ export const INITIAL_PRODUCTS: Omit<Product, 'id'>[] = [
   },
 ];
 
-export interface GetProductsOptions {
-  categoryId?: string;
-  brandId?: string;
-  searchTerm?: string;
-  minPrice?: number;
-  maxPrice?: number;
-  sortBy?: 'featured' | 'priceLowHigh' | 'priceHighLow' | 'newest' | 'nameAZ';
-  lastDoc?: DocumentSnapshot;
-  pageSize?: number;
+export { freshCatalogIndex as readActiveProducts } from './catalog';
+
+const reading = new Map<string, Promise<Product | null>>();
+
+export function readStoreProduct(id: string): Promise<Product | null> {
+  const existing = reading.get(id);
+  if (existing) return existing;
+  const request = getDoc(doc(db, 'products', id))
+    .then(snap => snap.exists() ? { ...snap.data(), id: snap.id } as Product : null)
+    .finally(() => reading.delete(id));
+  reading.set(id, request);
+  return request;
 }
 
-export async function readActiveProducts(): Promise<Product[]> {
-  // Single-field query so no composite index is required; filter category/brand in memory
-  const q = query(collection(db, 'products'), where('active', '==', true));
-  const snap = await getDocs(q);
-
-  return snap.docs.map((d) => ({ ...d.data(), id: d.id }) as Product);
-}
-
-// Reuse the current snapshot when filtering. Search must not download all images again.
-export function selectProducts(products: readonly Product[], options: GetProductsOptions): Product[] {
-  let list = [...products];
-  if (options.categoryId) {
-    list = list.filter((p) => p.categoryId === options.categoryId);
+// Static Vite previews and temporary thumbnail outages have no image function.
+// Fall back once per visible item, sharing the read across carousel duplicates.
+export async function recoverProductImage(image: HTMLImageElement, id: string) {
+  const src = image.getAttribute('src');
+  if (!src?.startsWith('/api/product-thumb?') || image.dataset.failedPreview === src) return;
+  image.dataset.failedPreview = src;
+  const product = await readStoreProduct(id).catch(() => null);
+  const original = product?.thumbnail || product?.images?.[0];
+  if (image.isConnected && image.getAttribute('src') === src && product?.active &&
+      original && /^(data:image\/(?:jpe?g|png|webp);base64,|https:\/\/)/i.test(original)) {
+    image.src = original;
   }
-  if (options.brandId) {
-    list = list.filter((p) => p.brandId === options.brandId);
-  }
-
-  // Client-side search & filtering for smooth search experiences
-  if (options.searchTerm && options.searchTerm.trim()) {
-    const term = options.searchTerm.toLowerCase().trim();
-    list = list.filter(
-      (p) =>
-        p.name?.toLowerCase().includes(term) ||
-        p.nameAr?.toLowerCase().includes(term) ||
-        p.description?.toLowerCase().includes(term) ||
-        p.descriptionAr?.toLowerCase().includes(term)
-    );
-  }
-
-  if (options.minPrice !== undefined && !isNaN(options.minPrice)) {
-    list = list.filter((p) => p.price >= (options.minPrice || 0));
-  }
-
-  if (options.maxPrice !== undefined && !isNaN(options.maxPrice) && options.maxPrice > 0) {
-    list = list.filter((p) => p.price <= (options.maxPrice || Infinity));
-  }
-
-  // Sorting
-  switch (options.sortBy) {
-    case 'priceLowHigh':
-      list.sort((a, b) => a.price - b.price);
-      break;
-    case 'priceHighLow':
-      list.sort((a, b) => b.price - a.price);
-      break;
-    case 'nameAZ':
-      list.sort((a, b) => a.name.localeCompare(b.name));
-      break;
-    case 'newest':
-      list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-      break;
-    case 'featured':
-    default:
-      list.sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0));
-      break;
-  }
-  return list;
-}
-
-export async function getProducts(options: GetProductsOptions = {}): Promise<{
-  products: Product[];
-  lastDoc?: DocumentSnapshot;
-  hasMore: boolean;
-}> {
-  try {
-    return {
-      products: selectProducts(await readActiveProducts(), options),
-      hasMore: false,
-    };
-  } catch (err) {
-    console.error('Error fetching products:', err);
-    return {
-      products: [],
-      hasMore: false,
-    };
-  }
-}
-
-export async function readStoreProduct(id: string): Promise<Product | null> {
-  const docRef = doc(db, 'products', id);
-  const snap = await getDoc(docRef);
-  if (snap.exists()) {
-    return { ...snap.data(), id: snap.id } as Product;
-  }
-  return null;
 }
 
 export async function getProduct(id: string): Promise<Product | null> {
@@ -383,10 +313,8 @@ export async function getProduct(id: string): Promise<Product | null> {
   return null;
 }
 
-export async function getFeaturedProducts(max = 6): Promise<Product[]> {
-  const res = await getProducts({ sortBy: 'featured' });
-  return res.products.filter((p) => p.featured).slice(0, max);
-}
+export const publicCategories = () => cachedCatalog('categories', getCategories);
+export const publicBrands = () => cachedCatalog('brands', getBrands);
 
 export async function getCategories(): Promise<Category[]> {
   try {
@@ -408,15 +336,23 @@ export async function getBrands(): Promise<Brand[]> {
   return [];
 }
 
+async function withThumbnail(images?: string[]) {
+  if (!images) return {};
+  const thumbnail = await productThumbnail(images[0]);
+  return { thumbnail, imageVersion: thumbnail ? serverTimestamp() : null };
+}
+
 export async function createProduct(data: Omit<Product, 'id'>): Promise<string> {
   const colRef = collection(db, 'products');
   const newDoc = doc(colRef);
   await setDoc(newDoc, {
     ...data,
+    ...await withThumbnail(data.images),
     id: newDoc.id,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
+  invalidateCatalog();
   return newDoc.id;
 }
 
@@ -424,12 +360,15 @@ export async function updateProduct(id: string, data: Partial<Product>): Promise
   const docRef = doc(db, 'products', id);
   await updateDoc(docRef, {
     ...data,
+    ...await withThumbnail(data.images),
     updatedAt: serverTimestamp(),
   });
+  invalidateCatalog();
 }
 
 export async function deleteProduct(id: string): Promise<void> {
   await deleteDoc(doc(db, 'products', id));
+  invalidateCatalog();
 }
 
 export async function updateStock(productId: string, newStock: number): Promise<void> {
@@ -438,4 +377,5 @@ export async function updateStock(productId: string, newStock: number): Promise<
     stock: Math.max(0, newStock),
     updatedAt: serverTimestamp(),
   });
+  invalidateCatalog();
 }

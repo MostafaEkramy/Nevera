@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { onDisconnect, onValue, push, ref, remove, set, type DatabaseReference } from 'firebase/database';
-import { doc, runTransaction, serverTimestamp, updateDoc } from 'firebase/firestore';
+import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { useAuth } from '@/contexts/AuthContext';
 import { db, realtimeDb } from '@/services/firebase';
 
@@ -11,7 +11,8 @@ export const PharmacistPresenceTracker: React.FC = () => {
   useEffect(() => {
     if (!user || userProfile?.disabled || userProfile?.role !== 'pharmacist' || pharmacistProfile?.status !== 'approved') return;
 
-    // The global receiver owns availability and checks for active calls first.
+    // The global receiver restores availability after checking for active calls.
+    // Firestore presence follows availability changes. updatedAt guards concurrent edits.
     if (!realtimeDb) {
       const profile = doc(db, 'pharmacistProfiles', user.uid);
       const markOffline = () => {
@@ -22,17 +23,9 @@ export const PharmacistPresenceTracker: React.FC = () => {
           }
         }).catch(() => {});
       };
-      const heartbeat = window.setInterval(() => {
-        if (document.visibilityState === 'visible') {
-          void updateDoc(doc(db, 'pharmacistProfiles', user.uid), {
-            updatedAt: serverTimestamp(),
-          }).catch(() => {});
-        }
-      }, 60_000);
       window.addEventListener('pagehide', markOffline);
 
       return () => {
-        window.clearInterval(heartbeat);
         window.removeEventListener('pagehide', markOffline);
         markOffline();
       };

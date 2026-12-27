@@ -3,7 +3,8 @@ import { useParams, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ShoppingBag, ArrowLeft, ShieldCheck, Sparkles, Check, Share2 } from 'lucide-react';
 import type { Product } from '@/types';
-import { readStoreProduct, getProducts } from '@/services/products';
+import { relatedProducts as readRelated } from '@/services/catalog';
+import { readStoreProduct } from '@/services/products';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useCart } from '@/contexts/CartContext';
 import { setPageMetadata } from '@/utils/pageMetadata';
@@ -41,9 +42,9 @@ function ProductDetails({ id }: { id: string }) {
         setProduct(p);
         if (p?.images?.length) setSelectedImage(p.images[0]);
         if (p?.categoryId) {
-          getProducts({ categoryId: p.categoryId }).then(res => {
-            if (active) setRelatedProducts(res.products.filter(item => item.id !== id).slice(0, 4));
-          });
+          readRelated(p.categoryId).then(items => {
+            if (active) setRelatedProducts(items.filter(item => item.id !== id).slice(0, 4));
+          }).catch(() => { if (active) setRelatedProducts([]); });
         }
       })
       .catch(() => { if (active) setFailed(true); })

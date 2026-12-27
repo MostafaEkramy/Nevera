@@ -107,6 +107,28 @@ test('both pharmacists see the waiting call, only the first to accept can read t
   assert.equal(await loser.accept(next), false);
 });
 
+test('queue and audio track status without intake while the assigned room follows private corrections', async t => {
+  const { first, customer, request, admin } = await setup(t);
+  const id = await request();
+  let queue, audio, room;
+  t.after(customer.subscribeToConsultationStatus(id, row => { queue = row; }));
+  await eventually(() => queue?.status === 'waiting', 'waiting for assignment');
+  assert.equal(await first.accept(id), true);
+  t.after(first.service.subscribeToConsultationStatus(id, row => { audio = row; }));
+  t.after(first.service.subscribeToConsultation(id, row => { room = row; }));
+  await eventually(() => queue?.status === 'inCall' && audio?.status === 'inCall' &&
+    room?.customerIntake?.name === intake.name, 'room receives intake after assignment');
+  assert.equal(queue.customerIntake, undefined);
+  assert.equal(audio.customerIntake, undefined);
+  await updateDoc(doc(admin.db, 'consultationPrivateData', id), { 'customerIntake.name': 'Corrected' });
+  await eventually(() => room?.customerIntake?.name === 'Corrected', 'private correction');
+  await customer.endConsultation(id, 42);
+  await eventually(() => [queue, audio, room].every(row => row?.status === 'ended'), 'remote hangup');
+  assert.equal(room.customerIntake.name, 'Corrected');
+  assert.equal(queue.customerIntake, undefined);
+  assert.equal(audio.customerIntake, undefined);
+});
+
 test('no automatic reservation, self call, non-atomic assignment or second simultaneous call', async t => {
   const { first, second, request, record, admin, patient } = await setup(t);
   const id = await request();

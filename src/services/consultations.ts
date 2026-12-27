@@ -274,51 +274,88 @@ export async function cancelConsultationRequest(consultationId: string): Promise
   });
 }
 
-export function subscribeToConsultation(
+// Queue and audio controls only need the session document. Connecting and
+// hanging up must never depend on reading the patient's separate intake.
+export function subscribeToConsultationStatus(
   consultationId: string,
   onUpdate: (consultation: Consultation) => void,
   onUnavailable?: () => void
 ): Unsubscribe {
-  let revision = 0;
-  const unsubscribe = onSnapshot(
+  return onSnapshot(
     doc(db, 'consultations', consultationId),
     (snap) => {
-      const current = ++revision;
       if (snap.exists()) {
-        const consultation = { id: snap.id, ...(snap.data() as Omit<Consultation, 'id'>) };
-        if (consultation.pharmacistId && consultation.status !== 'waiting') {
-          getDoc(doc(db, 'consultationPrivateData', snap.id))
-            .then((privateSnap) => {
-              if (current !== revision) return;
-              const privateData = privateSnap.exists() ? privateSnap.data() : undefined;
-              onUpdate({
-                ...consultation,
-                ...(privateData?.customerIntake ? { customerIntake: privateData.customerIntake } : {}),
-                ...(privateData?.customerSkinSummary ? { customerSkinSummary: privateData.customerSkinSummary } : {}),
-              });
-            })
-            .catch((err) => {
-              if (current !== revision) return;
-              console.error('Consultation private data subscription error:', err);
-              onUpdate(consultation);
-            });
-        } else {
-          onUpdate(consultation);
-        }
+        onUpdate({ ...(snap.data() as Consultation), id: snap.id });
       } else if (!snap.metadata.fromCache) {
         onUnavailable?.();
       }
     },
     (err) => {
-      revision++;
-      // Participant read permission also disappears with the session.
-      if (err.code === 'permission-denied' && onUnavailable) return onUnavailable();
-      console.error('Consultation subscription error:', err);
+      // The SDK retries transient failures. A terminal error ends the listener.
+      if (err.code !== 'permission-denied') console.error('Consultation subscription error:', err.code);
+      onUnavailable?.();
     }
   );
+}
+
+// Only the assigned pharmacist's room needs the separate clinical details.
+// Keep one listener for the assignment so notes, ratings and call-state changes
+// do not re-fetch the intake. Admin corrections and deletions still propagate.
+export function subscribeToConsultation(
+  consultationId: string,
+  onUpdate: (consultation: Consultation) => void,
+  onUnavailable?: () => void
+): Unsubscribe {
+  const viewer = auth.currentUser?.uid;
+  let session: Consultation;
+  let details: Pick<Consultation, 'customerIntake' | 'customerSkinSummary'> | undefined;
+  let stopIntake: Unsubscribe | undefined;
+
+  const clearIntake = () => {
+    stopIntake?.();
+    stopIntake = undefined;
+    details = undefined;
+  };
+  const stopSession = subscribeToConsultationStatus(consultationId, next => {
+    if (session?.customerId !== next.customerId) clearIntake();
+    session = next;
+    if (!viewer || viewer !== auth.currentUser?.uid || viewer !== next.pharmacistId || next.status === 'waiting') {
+      clearIntake();
+      onUpdate(next);
+      return;
+    }
+    if (stopIntake) {
+      onUpdate({ ...next, ...details });
+      return;
+    }
+    const intake = doc(db, 'consultationPrivateData', consultationId);
+    stopIntake = onSnapshot(intake, { includeMetadataChanges: true }, snap => {
+      if (viewer !== auth.currentUser?.uid) return;
+      // A shared browser can hold an earlier user's cached snapshot. Only
+      // merge a server-confirmed intake belonging to the current patient.
+      if (snap.metadata.fromCache) {
+        if (!details) onUpdate(session);
+        return;
+      }
+      const record = snap.data();
+      const data = record?.customerId === session.customerId ? record : undefined;
+      details = {
+        ...(data?.customerIntake ? { customerIntake: data.customerIntake } : {}),
+        ...(data?.customerSkinSummary ? { customerSkinSummary: data.customerSkinSummary } : {}),
+      };
+      onUpdate({ ...session, ...details });
+    }, err => {
+      clearIntake();
+      if (err.code !== 'permission-denied') console.warn('Consultation intake unavailable:', err.code);
+      if (viewer === auth.currentUser?.uid) onUpdate(session);
+    });
+  }, () => {
+    clearIntake();
+    onUnavailable?.();
+  });
   return () => {
-    revision++;
-    unsubscribe();
+    stopSession();
+    clearIntake();
   };
 }
 

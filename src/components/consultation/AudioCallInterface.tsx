@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Mic, MicOff, PhoneOff, Clock, Shield, AlertTriangle } from 'lucide-react';
 import { useWebRTC } from '@/hooks/useWebRTC';
 import { useAudioAnalyzer } from '@/hooks/useAudioAnalyzer';
-import { endConsultation, subscribeToConsultation } from '@/services/consultations';
+import { endConsultation, subscribeToConsultationStatus } from '@/services/consultations';
 import { formatDuration } from '@/utils/helpers';
 import PharmacistAvatar from '@/components/avatar/PharmacistAvatar';
 import AvatarModelSelect from '@/components/avatar/AvatarModelSelect';
@@ -61,7 +61,7 @@ export const AudioCallInterface: React.FC<AudioCallInterfaceProps> = ({
 
   // Listen if the other party ended the consultation
   useEffect(() => {
-    const unsubscribe = subscribeToConsultation(consultation.id, (updated) => {
+    const unsubscribe = subscribeToConsultationStatus(consultation.id, (updated) => {
       if (
         (updated.status === 'ended' || updated.status === 'cancelled') &&
         !endedHandledRef.current

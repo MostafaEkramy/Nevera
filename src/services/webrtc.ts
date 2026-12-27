@@ -7,7 +7,8 @@ import {
   serverTimestamp,
   type Unsubscribe,
 } from 'firebase/firestore';
-import { db } from './firebase';
+import { auth, db } from './firebase';
+import { batchIceCandidates, createAudioPeer, fetchTurnServer } from './iceServers';
 import { STUN_SERVERS } from '@/utils/constants';
 import type { PharmacistModel } from '@/utils/pharmacistAvatar';
 import { connectCallAvatar } from './callAvatar';
@@ -33,6 +34,8 @@ export class WebRTCAudioService {
   private processedCandidateCount = 0;
   private answerSent = false;
   private isCleanedUp = false;
+  private relayRequest = new AbortController();
+  private localCandidates?: ReturnType<typeof batchIceCandidates>;
   private avatar?: ReturnType<typeof connectCallAvatar>;
   private model: PharmacistModel = 'male';
 
@@ -68,8 +71,13 @@ export class WebRTCAudioService {
         throw new Error('Call ended before microphone initialization finished');
       }
 
-      // 2. Initialize RTCPeerConnection with free Google STUN
-      this.peerConnection = new RTCPeerConnection(STUN_SERVERS);
+      // 2. Prefer direct audio and allow a relay on restrictive networks.
+      const user = auth.currentUser;
+      const relay = import.meta.env.VITE_TURN_ENABLED === 'true' && user
+        ? await fetchTurnServer(this.consultationId, () => user.getIdToken(), this.relayRequest)
+        : null;
+      if (this.isCleanedUp) throw new Error('Call ended before connection initialization finished');
+      this.peerConnection = createAudioPeer(STUN_SERVERS.iceServers, relay);
       this.avatar = connectCallAvatar(this.peerConnection, this.role, () => this.model, (model) => this.onAvatarModel?.(model));
       this.remoteStream = new MediaStream();
 
@@ -94,26 +102,19 @@ export class WebRTCAudioService {
         }
       };
 
-      // Listen for ICE candidate generation
-      this.peerConnection.onicecandidate = async (event) => {
-        if (event.candidate && !this.isCleanedUp) {
-          const callDocRef = doc(db, 'callSignaling', this.consultationId);
-          const candidateData = event.candidate.toJSON();
-          const field = this.role === 'caller' ? 'callerCandidates' : 'calleeCandidates';
-          try {
-            await setDoc(
-              callDocRef,
-              {
-                consultationId: this.consultationId,
-                [field]: arrayUnion(candidateData),
-                updatedAt: serverTimestamp(),
-              },
-              { merge: true }
-            );
-          } catch (e) {
-            console.warn('Error pushing ICE candidate to Firestore:', e);
-          }
-        }
+      // Both peers already have a signaling document before ICE starts.
+      const callDocRef = doc(db, 'callSignaling', this.consultationId);
+      const field = this.role === 'caller' ? 'callerCandidates' : 'calleeCandidates';
+      this.localCandidates = batchIceCandidates((batch) => {
+        void updateDoc(callDocRef, {
+          [field]: arrayUnion(...batch),
+          updatedAt: serverTimestamp(),
+        }).catch(() => {
+          if (!this.isCleanedUp) console.warn('Could not publish audio connection candidates.');
+        });
+      });
+      this.peerConnection.onicecandidate = (event) => {
+        if (!this.isCleanedUp) this.localCandidates?.add(event.candidate?.toJSON() ?? null);
       };
 
       // Monitor connection state
@@ -125,7 +126,7 @@ export class WebRTCAudioService {
           }
           if (state === 'failed') {
             this.onError?.(
-              'Direct peer-to-peer connection could not be established over current network. In commercial deployment, a TURN relay server is required.'
+              'Unable to establish audio. Check your network connection and try again.'
             );
           }
         }
@@ -266,6 +267,8 @@ export class WebRTCAudioService {
 
   public cleanup(): void {
     this.isCleanedUp = true;
+    this.relayRequest.abort();
+    this.localCandidates?.cancel();
     this.avatar?.close();
     this.avatar = undefined;
 

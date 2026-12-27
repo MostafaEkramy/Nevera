@@ -1,3 +1,4 @@
+import { invalidateCatalog } from './catalogCache';
 import {
   collection,
   doc,
@@ -359,6 +360,7 @@ export async function createCategory(category: Omit<Category, 'id'>): Promise<st
     id: ref.id,
     createdAt: serverTimestamp(),
   });
+  invalidateCatalog();
   return ref.id;
 }
 
@@ -367,10 +369,12 @@ export async function updateCategory(id: string, data: Partial<Category>): Promi
     ...data,
     updatedAt: serverTimestamp(),
   });
+  invalidateCatalog();
 }
 
 export async function deleteCategory(id: string): Promise<void> {
   await deleteDoc(doc(db, 'categories', id));
+  invalidateCatalog();
 }
 
 export async function createBrand(brand: Omit<Brand, 'id'>): Promise<string> {
@@ -380,6 +384,7 @@ export async function createBrand(brand: Omit<Brand, 'id'>): Promise<string> {
     id: ref.id,
     createdAt: serverTimestamp(),
   });
+  invalidateCatalog();
   return ref.id;
 }
 
@@ -388,10 +393,12 @@ export async function updateBrand(id: string, data: Partial<Brand>): Promise<voi
     ...data,
     updatedAt: serverTimestamp(),
   });
+  invalidateCatalog();
 }
 
 export async function deleteBrand(id: string): Promise<void> {
   await deleteDoc(doc(db, 'brands', id));
+  invalidateCatalog();
 }
 
 // Re-export getCategories and getBrands for admin management components

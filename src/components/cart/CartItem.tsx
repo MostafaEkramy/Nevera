@@ -5,6 +5,7 @@ import type { CartItem as CartItemType } from '@/types';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useCart } from '@/contexts/CartContext';
 import { formatPrice } from '@/utils/helpers';
+import { recoverProductImage } from '@/services/products';
 import QuantitySelector from '@/components/ui/QuantitySelector';
 
 export interface CartItemProps {
@@ -25,7 +26,8 @@ export const CartItem: React.FC<CartItemProps> = ({ item }) => {
       {/* Product Thumbnail + Info */}
       <div className="flex items-center gap-3 sm:gap-4 flex-1 min-w-[200px]">
         <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden bg-stone-100 dark:bg-stone-900 border border-[var(--border-subtle)] shrink-0">
-          <img width={80} height={80} decoding="async" src={image} alt={displayName} className="w-full h-full object-cover" />
+          <img width={80} height={80} decoding="async" src={image} alt={displayName} className="w-full h-full object-cover"
+            onError={event => void recoverProductImage(event.currentTarget, product.id)} />
         </div>
 
         {/* Product Info */}

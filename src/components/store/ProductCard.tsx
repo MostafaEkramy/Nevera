@@ -6,6 +6,7 @@ import type { Product } from '@/types';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useCart } from '@/contexts/CartContext';
 import { formatPrice } from '@/utils/helpers';
+import { recoverProductImage } from '@/services/products';
 import Button from '@/components/ui/Button';
 
 export interface ProductCardProps {
@@ -42,6 +43,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, className, ta
       <Link tabIndex={tabIndex} to={`/store/${product.id}`} className="group/photo relative w-full aspect-square overflow-hidden bg-stone-100 dark:bg-stone-900 block">
         <img
           src={mainImage}
+          onError={event => void recoverProductImage(event.currentTarget, product.id)}
           width={600} height={600} decoding="async"
           alt={displayName}
           className="w-full h-full object-cover object-center group-hover/product:scale-105 transition-transform duration-500"

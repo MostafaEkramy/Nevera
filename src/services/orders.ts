@@ -1,3 +1,4 @@
+import { invalidateCatalog } from './catalogCache';
 import {
   collection,
   doc,
@@ -101,7 +102,7 @@ export async function createOrder(
         productId,
         productName: pData.name || '',
         productNameAr: pData.nameAr || '',
-        productImage: pData.images?.[0] || '',
+        productImage: pData.thumbnail || pData.images?.[0] || '',
         price: unitPrice,
         quantity: requestedQty,
       });
@@ -142,6 +143,7 @@ export async function createOrder(
     });
   });
 
+  invalidateCatalog();
   return orderRef.id;
 }
 
