@@ -1,6 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Edit2, Trash2 } from 'lucide-react';
+import { Edit2, LockKeyhole, Trash2 } from 'lucide-react';
+import { useAuth } from '@/contexts/AuthContext';
+import { protectedAccount } from '@/utils/adminAccounts';
+import { westernDigits } from '@/utils/digits';
 import {
   getAdminUsers,
   updateUserDisabledStatus,
@@ -17,6 +20,8 @@ import toast from 'react-hot-toast';
 
 export const UsersManagement: React.FC = () => {
   const { t, i18n } = useTranslation();
+  const { user: actor } = useAuth();
+  const locked = (account: User) => protectedAccount(account, actor?.uid);
   const [users, setUsers] = useState<User[]>([]);
   const [roleFilter, setRoleFilter] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState<string>('');
@@ -34,18 +39,18 @@ export const UsersManagement: React.FC = () => {
   const [deleteTargetUser, setDeleteTargetUser] = useState<User | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const fetchUsers = () => {
-    setLoading(true);
+  const fetchUsers = useCallback(() => {
     getAdminUsers(roleFilter)
       .then(setUsers)
       .finally(() => setLoading(false));
-  };
+  }, [roleFilter]);
 
   useEffect(() => {
     fetchUsers();
-  }, [roleFilter]);
+  }, [fetchUsers]);
 
   const handleToggleDisabled = async (user: User) => {
+    if (locked(user)) return;
     const nextStatus = !user.disabled;
     try {
       await updateUserDisabledStatus(user.uid, nextStatus);
@@ -59,16 +64,17 @@ export const UsersManagement: React.FC = () => {
   };
 
   const openEditModal = (user: User) => {
+    if (locked(user)) return;
     setEditingUser(user);
     setEditName(user.displayName || '');
-    setEditPhone(user.phone || '');
+    setEditPhone(westernDigits(user.phone || ''));
     setEditRole(user.role || 'customer');
     setEditDisabled(Boolean(user.disabled));
   };
 
   const handleSaveUser = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingUser) return;
+    if (!editingUser || locked(editingUser) || saving) return;
     setSaving(true);
     try {
       await updateAdminUser(editingUser.uid, {
@@ -88,7 +94,7 @@ export const UsersManagement: React.FC = () => {
   };
 
   const confirmDeleteUser = async () => {
-    if (!deleteTargetUser || deleting) return;
+    if (!deleteTargetUser || locked(deleteTargetUser) || deleting) return;
     setDeleting(true);
     try {
       await deleteAdminUser(deleteTargetUser.uid);
@@ -107,7 +113,7 @@ export const UsersManagement: React.FC = () => {
     return (
       u.displayName?.toLowerCase().includes(term) ||
       u.email?.toLowerCase().includes(term) ||
-      u.phone?.includes(term)
+      westernDigits(u.phone || '').includes(term)
     );
   });
 
@@ -119,7 +125,7 @@ export const UsersManagement: React.FC = () => {
             {t('admin.users.title')}
           </h1>
           <p className="text-xs text-[var(--text-muted)] mt-1">
-            Browse, edit roles, disable, or remove registered clients, pharmacists, doctors, and administrators
+            {t('admin.users.description')}
           </p>
         </div>
 
@@ -128,7 +134,7 @@ export const UsersManagement: React.FC = () => {
           {['all', 'customer', 'pharmacist', 'doctor', 'admin'].map((r) => (
             <button
               key={r}
-              onClick={() => setRoleFilter(r)}
+              onClick={() => { if (r !== roleFilter) { setLoading(true); setRoleFilter(r); } }}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold capitalize transition-all whitespace-nowrap ${
                 roleFilter === r
                   ? 'bg-[var(--bg-surface)] text-burgundy-primary dark:text-cream shadow-sm'
@@ -196,6 +202,12 @@ export const UsersManagement: React.FC = () => {
                       )}
                     </td>
                     <td className="py-3.5 px-3 text-end">
+                      {locked(u) ? (
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-muted)] px-3 py-1.5 font-semibold text-[var(--text-secondary)]">
+                          <LockKeyhole className="size-3.5" aria-hidden="true" />
+                          {t('admin.users.protected')}
+                        </span>
+                      ) : (
                       <div className="inline-flex items-center justify-end gap-1.5">
                         <button
                           onClick={() => openEditModal(u)}
@@ -219,6 +231,7 @@ export const UsersManagement: React.FC = () => {
                           <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
+                      )}
                     </td>
                   </tr>
                 ))
@@ -244,6 +257,7 @@ export const UsersManagement: React.FC = () => {
 
           <Input
             label={t('checkout.phone')}
+            type="tel"
             value={editPhone}
             onChange={(e) => setEditPhone(e.target.value)}
             placeholder="+20 10..."
@@ -262,7 +276,6 @@ export const UsersManagement: React.FC = () => {
               <option value="customer">Customer (عميل)</option>
               <option value="pharmacist">Pharmacist (صيدلي)</option>
               {editingUser?.role === 'doctor' && <option value="doctor">Doctor (طبيب)</option>}
-              <option value="admin">Admin (مدير)</option>
             </select>
           </div>
 

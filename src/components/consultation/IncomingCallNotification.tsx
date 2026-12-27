@@ -14,7 +14,7 @@ export default function IncomingCallNotification({ count, accepting, onAccept, o
   const title = t('pharmacist.consultation.incoming');
   return (
     <aside aria-label={title}
-      className="fixed inset-x-4 bottom-4 z-[110] rounded-3xl border border-burgundy-primary/40 bg-[var(--bg-surface)] p-5 text-start shadow-2xl animate-slide-up sm:inset-x-auto sm:end-6 sm:bottom-6 sm:w-96">
+      className="fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-[110] max-h-[calc(100dvh-2rem)] w-96 max-w-[calc(100%-2rem)] overflow-y-auto rounded-3xl border border-burgundy-primary/40 bg-[var(--bg-surface)] p-5 text-start shadow-2xl animate-slide-up sm:right-6 sm:bottom-[max(1.5rem,env(safe-area-inset-bottom))]">
       <div className="mb-5 flex items-center gap-3" role="status">
         <span className="grid size-12 shrink-0 place-items-center rounded-full bg-burgundy-primary/10 text-burgundy-primary dark:text-cream">
           <PhoneIncoming aria-hidden="true" className="size-6" />

@@ -58,7 +58,7 @@ function SessionRecord({ session, onDelete }: { session: Consultation; onDelete:
   const showReport = report || session.status === 'ended' || filters.active(session);
   const label = 'text-xs font-semibold text-[var(--text-muted)]';
   const field = 'mt-1 whitespace-pre-wrap text-sm leading-6 [overflow-wrap:anywhere]';
-  const dateTime = (value: string) => new Date(value).toLocaleString(language === 'ar' ? 'ar-EG' : 'en-US', {
+  const dateTime = (value: string) => new Date(value).toLocaleString(language === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US', {
     dateStyle: 'medium', timeStyle: 'short',
   });
 

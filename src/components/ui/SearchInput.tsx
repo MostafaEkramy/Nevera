@@ -1,3 +1,4 @@
+import { westernDigits } from '@/utils/digits';
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Search, X } from 'lucide-react';
@@ -34,7 +35,7 @@ export const SearchInput: React.FC<SearchInputProps> = ({
   );
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value;
+    const val = westernDigits(e.target.value);
     setQuery(val);
     debouncedOnChange(val);
   };

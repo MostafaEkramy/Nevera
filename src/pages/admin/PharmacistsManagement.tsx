@@ -1,3 +1,4 @@
+import { normalizeFieldDigits, westernDigits } from '@/utils/digits';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, X, Ban, GraduationCap, Clock, Download, Loader2 } from 'lucide-react';
@@ -172,7 +173,7 @@ export const PharmacistsManagement: React.FC = () => {
                 </div>
 
                 <p className="text-xs text-[var(--text-muted)]">{pharm.email}</p>
-                <p className="text-xs text-[var(--text-secondary)]">Phone: {pharm.phone || '—'}</p>
+                <p className="text-xs text-[var(--text-secondary)]">Phone: <bdi dir="ltr">{westernDigits(pharm.phone || '—')}</bdi></p>
                 <p className="text-xs text-[var(--text-secondary)]">Address: {pharm.address || '—'}</p>
 
                 <div className="grid grid-cols-2 gap-3 pt-3 border-t border-[var(--border-subtle)] text-xs">
@@ -288,7 +289,7 @@ export const PharmacistsManagement: React.FC = () => {
           <p className="text-xs text-[var(--text-muted)]">
             Please provide a clinical or verification reason for declining this pharmacist registration application.
           </p>
-          <textarea
+          <textarea onInput={e => normalizeFieldDigits(e.currentTarget)}
             rows={3}
             value={rejectionReason}
             onChange={(e) => setRejectionReason(e.target.value)}

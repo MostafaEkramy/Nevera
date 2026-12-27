@@ -19,6 +19,7 @@ import Button from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import Input from '@/components/ui/Input';
+import NumericInput from '@/components/ui/NumericInput';
 import toast from 'react-hot-toast';
 
 export const ProductsManagement: React.FC = () => {
@@ -41,9 +42,9 @@ export const ProductsManagement: React.FC = () => {
   const [nameAr, setNameAr] = useState('');
   const [description, setDescription] = useState('');
   const [descriptionAr, setDescriptionAr] = useState('');
-  const [price, setPrice] = useState<number>(0);
-  const [originalPrice, setOriginalPrice] = useState<number>(0);
-  const [stock, setStock] = useState<number>(10);
+  const [price, setPrice] = useState('0');
+  const [originalPrice, setOriginalPrice] = useState('0');
+  const [stock, setStock] = useState('10');
   const [categoryId, setCategoryId] = useState('');
   const [brandId, setBrandId] = useState('');
   const [images, setImages] = useState<string[]>([]);
@@ -72,9 +73,9 @@ export const ProductsManagement: React.FC = () => {
     setNameAr('');
     setDescription('');
     setDescriptionAr('');
-    setPrice(500);
-    setOriginalPrice(650);
-    setStock(25);
+    setPrice('500');
+    setOriginalPrice('650');
+    setStock('25');
     setCategoryId(categories[0]?.id || '');
     setBrandId(brands[0]?.id || '');
     setImages([]);
@@ -97,9 +98,9 @@ export const ProductsManagement: React.FC = () => {
     setNameAr(p.nameAr || '');
     setDescription(p.description);
     setDescriptionAr(p.descriptionAr || '');
-    setPrice(p.price);
-    setOriginalPrice(p.originalPrice || 0);
-    setStock(p.stock);
+    setPrice(String(p.price));
+    setOriginalPrice(String(p.originalPrice || 0));
+    setStock(String(p.stock));
     setCategoryId(p.categoryId);
     setBrandId(p.brandId);
     setImages(p.images || []);
@@ -327,25 +328,23 @@ export const ProductsManagement: React.FC = () => {
           />
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <Input
+            <NumericInput
               label={`${t('admin.products.price')} (EGP / ج.م)`}
-              type="number"
               required
               value={price}
-              onChange={(e) => setPrice(Number(e.target.value))}
+              onChange={setPrice}
             />
-            <Input
+            <NumericInput
               label={`${t('admin.products.originalPrice')} (EGP / ج.م)`}
-              type="number"
               value={originalPrice}
-              onChange={(e) => setOriginalPrice(Number(e.target.value))}
+              onChange={setOriginalPrice}
             />
-            <Input
+            <NumericInput
               label={t('admin.products.stock')}
-              type="number"
+              integer
               required
               value={stock}
-              onChange={(e) => setStock(Number(e.target.value))}
+              onChange={setStock}
             />
           </div>
 

@@ -1,3 +1,4 @@
+import { westernDigits } from '@/utils/digits';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ShoppingCart, Search, Filter, Eye, CheckCircle, Package } from 'lucide-react';
@@ -53,7 +54,7 @@ export const OrdersManagement: React.FC = () => {
     return (
       o.id.toLowerCase().includes(term) ||
       o.customerInfo?.fullName?.toLowerCase().includes(term) ||
-      o.customerInfo?.phone?.includes(term) ||
+      westernDigits(o.customerInfo?.phone || '').includes(term) ||
       o.customerInfo?.city?.toLowerCase().includes(term)
     );
   });
@@ -128,7 +129,7 @@ export const OrdersManagement: React.FC = () => {
                     {o.customerInfo?.fullName || 'Client'}
                   </td>
                   <td className="py-3.5 px-3 text-[var(--text-muted)]">
-                    {o.customerInfo?.city} • {o.customerInfo?.phone}
+                    {o.customerInfo?.city} • <bdi dir="ltr">{westernDigits(o.customerInfo?.phone || '')}</bdi>
                   </td>
                   <td className="py-3.5 px-3 font-medium">
                     {o.items?.length || 0} items
@@ -203,7 +204,7 @@ export const OrdersManagement: React.FC = () => {
               </div>
               <div>
                 <span className="text-[var(--text-muted)] block">Contact Phone:</span>
-                <span className="font-semibold text-sm">{selectedOrder.customerInfo?.phone}</span>
+                <span className="font-semibold text-sm"><bdi dir="ltr">{westernDigits(selectedOrder.customerInfo?.phone || '')}</bdi></span>
               </div>
               <div className="col-span-2">
                 <span className="text-[var(--text-muted)] block">Delivery Address:</span>

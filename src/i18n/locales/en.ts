@@ -443,6 +443,8 @@ const en = {
     },
     users: {
       title: 'User Management',
+      description: 'Manage user profiles and access. Administrator accounts are read-only.',
+      protected: 'Protected account',
       deleteTitle: 'Delete this user’s profile?',
       deleteWarning: 'This will permanently delete the profile and verification data for {{name}} from Firestore only. The Firebase Authentication sign-in account, orders, sessions and appointments will remain.',
       deleted: 'User profile deleted from Firestore.',

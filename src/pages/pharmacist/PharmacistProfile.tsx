@@ -1,3 +1,4 @@
+import { westernDigits } from '@/utils/digits';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Award, Briefcase, Clock, ShieldCheck, Save } from 'lucide-react';
@@ -12,7 +13,7 @@ export const PharmacistProfile: React.FC = () => {
   const { user, userProfile, pharmacistProfile, updateProfile } = useAuth();
 
   const [displayName, setDisplayName] = useState(userProfile?.displayName || '');
-  const [phone, setPhone] = useState(userProfile?.phone || '');
+  const [phone, setPhone] = useState(westernDigits(userProfile?.phone || ''));
   const [bio, setBio] = useState(pharmacistProfile?.bio || 'Certified Clinical Dermatology & Cosmetic Formulation Specialist.');
   const [loading, setLoading] = useState(false);
 
@@ -72,6 +73,7 @@ export const PharmacistProfile: React.FC = () => {
 
         <Input
           label={t('auth.register.phone')}
+          type="tel"
           value={phone}
           onChange={(e) => setPhone(e.target.value)}
         />

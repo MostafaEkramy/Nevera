@@ -1,3 +1,4 @@
+import { normalizeFieldDigits } from '@/utils/digits';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Eye, EyeOff } from 'lucide-react';
@@ -30,6 +31,13 @@ export const Input = React.forwardRef<HTMLInputElement & HTMLTextAreaElement, In
   ) => {
     const { t } = useTranslation();
     const [revealed, setRevealed] = React.useState(false);
+    const isPhone = props.type === 'tel';
+    const onInput: InputProps['onInput'] = event => {
+      if (!props.type || ['tel', 'search', 'text'].includes(props.type)) {
+        normalizeFieldDigits(event.currentTarget);
+      }
+      props.onInput?.(event);
+    };
     const isPassword = props.type === 'password' && !multiline;
     const inputId = id || (label ? label.toLowerCase().replace(/\s+/g, '-') : undefined);
 
@@ -65,6 +73,7 @@ export const Input = React.forwardRef<HTMLInputElement & HTMLTextAreaElement, In
                 className
               )}
               {...(props as React.TextareaHTMLAttributes<HTMLTextAreaElement>)}
+              onInput={onInput}
             />
           ) : (
             <input
@@ -73,13 +82,15 @@ export const Input = React.forwardRef<HTMLInputElement & HTMLTextAreaElement, In
               className={cn(
                 baseInputStyles,
                 'h-11 px-3.5',
-                Icon && iconPosition === 'start' && 'ps-10',
+                Icon && iconPosition === 'start' && (isPhone ? 'px-10' : 'ps-10'),
                 Icon && iconPosition === 'end' && 'pe-10',
                 isPassword && 'pe-12',
                 error && 'border-rose-500 focus:ring-rose-400 focus:border-rose-500',
                 className
               )}
               {...props}
+              onInput={onInput}
+              dir={isPhone ? 'ltr' : props.dir}
               type={isPassword && revealed ? 'text' : props.type}
             />
           )}

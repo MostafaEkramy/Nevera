@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Warehouse, AlertTriangle, CheckCircle, Save } from 'lucide-react';
+import { Save } from 'lucide-react';
 import { freshCatalogIndex } from '@/services/catalog';
 import { recoverProductImage, updateStock } from '@/services/products';
 import type { Product } from '@/types';
 import SearchInput from '@/components/ui/SearchInput';
+import NumericInput from '@/components/ui/NumericInput';
 import Button from '@/components/ui/Button';
 import toast from 'react-hot-toast';
 
@@ -12,7 +13,7 @@ export const InventoryManagement: React.FC = () => {
   const { t } = useTranslation();
   const [products, setProducts] = useState<Product[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
-  const [stockEdits, setStockEdits] = useState<Record<string, number>>({});
+  const [stockEdits, setStockEdits] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
 
   const loadData = () => {
@@ -20,9 +21,9 @@ export const InventoryManagement: React.FC = () => {
     freshCatalogIndex()
       .then((res) => {
         setProducts(res);
-        const map: Record<string, number> = {};
+        const map: Record<string, string> = {};
         res.forEach((p) => {
-          map[p.id] = p.stock;
+          map[p.id] = String(p.stock);
         });
         setStockEdits(map);
       })
@@ -35,9 +36,9 @@ export const InventoryManagement: React.FC = () => {
   }, []);
 
   const handleStockSave = async (id: string) => {
-    const qty = stockEdits[id];
-    if (qty === undefined || qty < 0) {
-      toast.error('Stock quantity must be zero or a positive number');
+    const qty = Number(stockEdits[id]);
+    if (!stockEdits[id] || !Number.isSafeInteger(qty) || qty < 0) {
+      toast.error(t('validation.positiveNumber'));
       return;
     }
     try {
@@ -127,24 +128,23 @@ export const InventoryManagement: React.FC = () => {
                     </td>
 
                     <td className="py-3.5 px-3">
-                      <input
-                        type="number"
-                        min="0"
-                        value={edited !== undefined ? edited : currentStock}
-                        onChange={(e) =>
-                          setStockEdits({
-                            ...stockEdits,
-                            [p.id]: Math.max(0, parseInt(e.target.value) || 0),
-                          })
-                        }
-                        className="w-24 h-9 px-3 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] text-xs font-bold"
-                      />
+                      <div className="w-28">
+                        <NumericInput
+                          label={`${t('admin.inventory.stockLevel')} · ${p.name}`}
+                          hideLabel
+                          integer
+                          required
+                          value={edited ?? String(currentStock)}
+                          onChange={value => setStockEdits(previous => ({ ...previous, [p.id]: value }))}
+                        />
+                      </div>
                     </td>
 
                     <td className="py-3.5 px-3 text-end">
                       <Button
                         size="sm"
                         variant="outline"
+                        disabled={!edited}
                         onClick={() => handleStockSave(p.id)}
                         icon={Save}
                       >

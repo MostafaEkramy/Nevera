@@ -1,3 +1,4 @@
+import { normalizeFieldDigits } from '@/utils/digits';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CircleCheck, Send } from 'lucide-react';
@@ -62,12 +63,12 @@ export default function ConsultationReportForm({ session, draft, onDraftChange }
       <div className="grid gap-4 md:grid-cols-2">
         <label className="flex flex-col gap-1.5 text-sm font-semibold">
           {t('admin.consultations.assessment')}
-          <textarea required dir="auto" rows={3} maxLength={3000} value={problem} disabled={saving}
+          <textarea onInput={e => normalizeFieldDigits(e.currentTarget)} required dir="auto" rows={3} maxLength={3000} value={problem} disabled={saving}
             onChange={e => setDraft({ problem: e.target.value, treatment })} className={field} />
         </label>
         <label className="flex flex-col gap-1.5 text-sm font-semibold">
           {t('admin.consultations.treatment')}
-          <textarea required dir="auto" rows={3} maxLength={3000} value={treatment} disabled={saving}
+          <textarea onInput={e => normalizeFieldDigits(e.currentTarget)} required dir="auto" rows={3} maxLength={3000} value={treatment} disabled={saving}
             onChange={e => setDraft({ problem, treatment: e.target.value })} className={field} />
         </label>
       </div>

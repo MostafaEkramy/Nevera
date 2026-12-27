@@ -30,9 +30,7 @@ function Receiver({ uid, name, availability }: {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [assigned, setAssigned] = useState<Consultation[]>();
-  const [waiting, setWaiting] = useState<Consultation[]>([]);
-  const [dismissed, setDismissed] = useState<string[]>([]);
-  const [accepting, setAccepting] = useState(false);
+  const [acceptingId, setAcceptingId] = useState<string | null>(null);
   const pending = useRef(false);
   const mounted = useRef(false);
   const idle = assigned?.length === 0;
@@ -58,18 +56,7 @@ function Receiver({ uid, name, availability }: {
     return () => { stopped = true; window.clearTimeout(retry); };
   }, [uid, idle, available, availability]);
 
-  useEffect(() => {
-    if (!available) {
-      setWaiting([]);
-      return;
-    }
-    return subscribeToWaitingQueue(rows => {
-      setWaiting(rows.filter(call => call.customerId !== uid && !call.rejectedBy?.includes(uid)));
-      setDismissed(previous => previous.filter(id => rows.some(call => call.id === id)));
-    });
-  }, [uid, available]);
-
-  const legacy = assigned?.find(s => s.status === 'ringing');
+  const legacy = assigned?.length === 1 && assigned[0].status === 'ringing' ? assigned[0] : undefined;
   useEffect(() => {
     if (!legacy) return;
     const updated = (legacy as Consultation & { updatedAt?: Timestamp }).updatedAt;
@@ -80,10 +67,59 @@ function Receiver({ uid, name, availability }: {
     return () => window.clearTimeout(timer);
   }, [uid, legacy, t]);
 
-  const requests = available ? waiting.filter(s => !dismissed.includes(s.id)) : [];
-  const incomingCallId = legacy?.id ?? requests[0]?.id;
+  // The transaction can update our availability before the promise resolves.
+  // Keep navigation here so closing the queue cannot interrupt the winning click.
+  const accept = async (id: string) => {
+    if (pending.current) return;
+    pending.current = true;
+    setAcceptingId(id);
+    try {
+      const won = await acceptConsultation(id, uid, name);
+      if (!mounted.current) return;
+      if (won) {
+        navigate('/pharmacist/consultation', { state: { consultationId: id } });
+      } else {
+        toast(t('pharmacist.consultation.unavailable'));
+      }
+    } catch {
+      if (mounted.current) toast.error(t('common.errorMessage'));
+    } finally {
+      pending.current = false;
+      if (mounted.current) setAcceptingId(null);
+    }
+  };
+
+  // Start with an empty queue after every busy period. Route changes leave
+  // this subscription and its current notification mounted.
+  if (!available && !legacy) return null;
+  return <Requests key={legacy?.id ?? 'waiting'} uid={uid} legacyId={legacy?.id}
+    acceptingId={acceptingId} onAccept={accept} />;
+}
+
+function Requests({ uid, legacyId, acceptingId, onAccept }: {
+  uid: string;
+  legacyId?: string;
+  acceptingId: string | null;
+  onAccept: (id: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [waiting, setWaiting] = useState<string[]>([]);
+  const [dismissed, setDismissed] = useState<string[]>([]);
+
   useEffect(() => {
-    if (!incomingCallId) return;
+    if (legacyId) return;
+    return subscribeToWaitingQueue(rows => {
+      const ids = rows.filter(call => call.customerId !== uid && !call.rejectedBy?.includes(uid))
+        .map(call => call.id);
+      setWaiting(ids);
+      setDismissed(previous => previous.filter(id => ids.includes(id)));
+    });
+  }, [uid, legacyId]);
+
+  const requests = waiting.filter(id => !dismissed.includes(id));
+  const incomingCallId = legacyId ?? requests[0];
+  useEffect(() => {
+    if (!incomingCallId || acceptingId) return;
 
     let audioCtx: AudioContext | null = null;
     const playChime = () => {
@@ -122,38 +158,18 @@ function Receiver({ uid, name, availability }: {
         audioCtx.close().catch(() => {});
       }
     };
-  }, [incomingCallId]);
-
-  const accept = async () => {
-    if (!incomingCallId || pending.current) return;
-    pending.current = true;
-    setAccepting(true);
-    try {
-      const won = await acceptConsultation(incomingCallId, uid, name);
-      if (!mounted.current) return;
-      if (won) {
-        navigate('/pharmacist/consultation', { state: { consultationId: incomingCallId } });
-      } else {
-        toast(t('pharmacist.consultation.unavailable'));
-      }
-    } catch {
-      if (mounted.current) toast.error(t('common.errorMessage'));
-    } finally {
-      pending.current = false;
-      if (mounted.current) setAccepting(false);
-    }
-  };
+  }, [incomingCallId, acceptingId]);
 
   const dismiss = () => {
-    if (!incomingCallId || pending.current) return;
-    if (legacy) {
-      void releaseLegacyRing(legacy.id, uid).catch(() => toast.error(t('common.errorMessage')));
+    if (!incomingCallId || acceptingId) return;
+    if (legacyId) {
+      void releaseLegacyRing(legacyId, uid).catch(() => toast.error(t('common.errorMessage')));
     } else {
       setDismissed(ids => [...ids, incomingCallId]);
     }
   };
 
-  if (!incomingCallId) return null;
-  return <IncomingCallNotification key={incomingCallId} count={legacy ? 1 : requests.length}
-    accepting={accepting} onAccept={accept} onReject={dismiss} />;
+  if (!incomingCallId || (acceptingId && acceptingId !== incomingCallId)) return null;
+  return <IncomingCallNotification key={incomingCallId} count={legacyId ? 1 : requests.length}
+    accepting={!!acceptingId} onAccept={() => onAccept(incomingCallId)} onReject={dismiss} />;
 }

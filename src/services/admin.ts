@@ -19,20 +19,15 @@ import {
   writeBatch,
   type DocumentData,
 } from 'firebase/firestore';
-import { app, db } from './firebase';
+import { protectedAccount } from '@/utils/adminAccounts';
+import { westernDigits } from '@/utils/digits';
+import { app, auth, db } from './firebase';
 import { decodeVerificationFile, validateVerificationSignature, VERIFICATION_CONTENT_TYPES, VERIFICATION_MAX_BYTES, VERIFICATION_MAX_PARTS, VERIFICATION_PART_CHARS } from '@/utils/verificationCodec';
 import type { User, UserRole, PharmacistProfile, Category, Brand, Order, Doctor, DoctorAppointment, PharmacistVerificationKind, VerificationFileDescriptor } from '@/types';
 
-const PRIMARY_ADMIN_EMAIL = 'nevera@gmail.com';
-
-// Disabling the primary admin locks everyone out of the admin panel, because a
-// disabled profile is rejected before roles are checked. Refuse that change.
-async function assertNotPrimaryAdminLockout(uid: string, disabled: boolean): Promise<void> {
-  if (!disabled) return;
-  const snap = await getDoc(doc(db, 'users', uid));
-  const email = snap.exists() ? String(snap.data().email || '').toLowerCase().trim() : '';
-  if (email === PRIMARY_ADMIN_EMAIL) {
-    throw new Error('The primary admin account cannot be disabled.');
+function assertManageable(uid: string, data: DocumentData | undefined) {
+  if (!data || protectedAccount({ ...data, uid }, auth.currentUser?.uid)) {
+    throw new Error('Account is protected or no longer exists');
   }
 }
 
@@ -101,10 +96,10 @@ export async function getAdminUsers(roleFilter?: string): Promise<User[]> {
 }
 
 export async function updateUserDisabledStatus(uid: string, disabled: boolean): Promise<void> {
-  await assertNotPrimaryAdminLockout(uid, disabled);
-  await updateDoc(doc(db, 'users', uid), {
-    disabled,
-    updatedAt: serverTimestamp(),
+  const identity = doc(db, 'users', uid);
+  await runTransaction(db, async tx => {
+    assertManageable(uid, (await tx.get(identity)).data());
+    tx.update(identity, { disabled, updatedAt: serverTimestamp() });
   });
 }
 
@@ -117,13 +112,17 @@ export async function updateAdminUser(
     disabled: boolean;
   }
 ): Promise<void> {
-  await assertNotPrimaryAdminLockout(uid, data.disabled);
+  if (data.role === 'admin') throw new Error('Admin roles require a trusted identity');
+  const identity = doc(db, 'users', uid);
   await runTransaction(db, async transaction => {
+    const existing = (await transaction.get(identity)).data();
+    assertManageable(uid, existing);
+    if ((existing?.role === 'doctor') !== (data.role === 'doctor')) throw new Error('Doctor account mismatch');
     const profile = doc(db, 'pharmacistProfiles', uid);
     const current = data.role === 'pharmacist' ? await transaction.get(profile) : undefined;
-    transaction.update(doc(db, 'users', uid), {
+    transaction.update(identity, {
       displayName: data.displayName.trim(),
-      phone: data.phone.trim(),
+      phone: westernDigits(data.phone.trim()),
       role: data.role,
       disabled: data.disabled,
       updatedAt: serverTimestamp(),
@@ -148,40 +147,41 @@ export async function updateAdminUser(
 }
 
 export async function deleteAdminUser(uid: string): Promise<void> {
+  const identity = doc(db, 'users', uid);
+  const account = (await getDocFromServer(identity)).data();
+  // Check before deleting even the first attachment. Re-check in the final transaction.
+  assertManageable(uid, account);
   const verificationRef = doc(db, 'pharmacistVerificationDocuments', uid);
-  const verification = await getDocFromServer(verificationRef);
-  let batch = writeBatch(db);
-  if (verification.data()?.formatVersion === 2) {
-    // Include staged parts from earlier attempts. A missing part is safe to delete again.
-    let count = 0;
-    for (const kind of ['nationalId', 'syndicateCard', 'practiceLicense'] as const) {
-      for (let index = 0; index < VERIFICATION_MAX_PARTS; index++) {
-        if (count === 8) {
-          await batch.commit();
-          batch = writeBatch(db);
-          count = 0;
-        }
-        batch.delete(doc(verificationRef, 'verificationChunks', `${kind}-${index}`));
-        count++;
+  const manifest = (await getDocFromServer(verificationRef)).data();
+  if (manifest?.formatVersion === 2 || (!manifest && account?.role === 'pharmacist')) {
+    // Remove staged parts too. Deleting the parent alone does not remove subcollections.
+    const kinds = ['nationalId', 'syndicateCard', 'practiceLicense'] as const;
+    const chunks = kinds.flatMap(kind => Array.from({ length: VERIFICATION_MAX_PARTS },
+      (_, i) => doc(verificationRef, 'verificationChunks', kind + '-' + i)));
+    // Keep commits small for the largest supported verification files.
+    for (let start = 0; start < chunks.length; start += 8) {
+      const batch = writeBatch(db);
+      for (const part of chunks.slice(start, start + 8)) batch.delete(part);
+      await batch.commit();
+    }
+  }
+  // Keep the parent until all part deletes succeed, so interruption is retryable.
+  await runTransaction(db, async tx => {
+    const current = (await tx.get(identity)).data();
+    assertManageable(uid, current);
+    const doctorId = current?.doctorId;
+    if (doctorId) {
+      const mapping = doc(db, 'doctorAccounts', doctorId);
+      if ((await tx.get(mapping)).data()?.uid === uid) {
+        tx.delete(mapping);
+        tx.delete(doc(db, 'doctors', doctorId));
       }
     }
-  }
-  // Legacy manifests also contain a private address and verification metadata.
-  // Keep the parent and profiles until chunk cleanup succeeds so it can be retried.
-  if (verification.exists()) batch.delete(verificationRef);
-  batch.delete(doc(db, 'customerProfiles', uid));
-  batch.delete(doc(db, 'pharmacistProfiles', uid));
-  const identity = doc(db, 'users', uid);
-  const doctorId = (await getDocFromServer(identity)).data()?.doctorId;
-  if (doctorId) {
-    const mapping = doc(db, 'doctorAccounts', doctorId);
-    if ((await getDocFromServer(mapping)).data()?.uid === uid) {
-      batch.delete(mapping);
-      batch.delete(doc(db, 'doctors', doctorId));
-    }
-  }
-  batch.delete(identity);
-  await batch.commit();
+    if (manifest) tx.delete(verificationRef);
+    tx.delete(doc(db, 'customerProfiles', uid));
+    tx.delete(doc(db, 'pharmacistProfiles', uid));
+    tx.delete(identity);
+  });
 }
 
 export async function getPharmacistApplications(status?: string): Promise<
@@ -306,7 +306,9 @@ export async function removeDoctor(id: string): Promise<void> {
     const uid = (await tx.get(mapping)).data()?.uid;
     if (uid) {
       const profile = doc(db, 'users', uid);
-      if ((await tx.get(profile)).data()?.doctorId === id) {
+      const account = (await tx.get(profile)).data();
+      if (account?.doctorId === id) {
+        assertManageable(uid, account);
         tx.update(profile, { disabled: true, updatedAt: serverTimestamp() });
       }
       tx.delete(mapping);

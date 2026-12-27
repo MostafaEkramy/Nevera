@@ -1,3 +1,4 @@
+import { normalizeFieldDigits } from '@/utils/digits';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -233,10 +234,10 @@ function SessionRoom({ initialConsultationId }: { initialConsultationId?: string
                 {ar ? 'هذا الطبيب ليس لديه حساب بعد. ستتابع الإدارة الحجز لحين ربط الحساب.' : 'This doctor has no login yet. Administration will receive the request until an account is linked.'}
               </p>}
               <label className="mb-3 flex flex-col gap-1.5 text-xs font-semibold text-[var(--text-secondary)]">{ar ? 'سبب الإحالة' : 'Referral reason'}
-                <textarea required rows={3} maxLength={2000} value={referralReason} onChange={(e) => setReferralReason(e.target.value)} className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-3 text-sm font-normal text-[var(--text-primary)]" />
+                <textarea onInput={e => normalizeFieldDigits(e.currentTarget)} required rows={3} maxLength={2000} value={referralReason} onChange={(e) => setReferralReason(e.target.value)} className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-3 text-sm font-normal text-[var(--text-primary)]" />
               </label>
               <label className="mb-4 flex flex-col gap-1.5 text-xs font-semibold text-[var(--text-secondary)]">{ar ? 'موعد الكشف المطلوب' : 'Requested appointment time'}
-                <input required type="datetime-local" min={minimumAppointment} onFocus={() => setMinimumAppointment(currentLocalMinute())} value={appointmentAt} onChange={(e) => setAppointmentAt(e.target.value)} className="h-11 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)]" />
+                <input required lang="en-GB" dir="ltr" type="datetime-local" min={minimumAppointment} onFocus={() => setMinimumAppointment(currentLocalMinute())} value={appointmentAt} onChange={(e) => setAppointmentAt(e.target.value)} className="h-11 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)]" />
               </label>
               <Button type="submit" loading={bookingReferral} disabled={doctors.length === 0}>{ar ? 'إرسال طلب الكشف' : 'Submit doctor booking'}</Button>
               {doctors.length === 0 && <p className="mt-3 text-xs text-[var(--text-muted)]">{ar ? 'لا يوجد أطباء متاحون الآن.' : 'No active doctors are listed yet.'}</p>}
@@ -296,6 +297,7 @@ function SessionRoom({ initialConsultationId }: { initialConsultationId?: string
 
             <input
               type="text"
+              onInput={e => normalizeFieldDigits(e.currentTarget)}
               placeholder={t('pharmacist.consultation.searchProducts')}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}

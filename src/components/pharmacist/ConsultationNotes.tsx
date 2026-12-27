@@ -1,3 +1,4 @@
+import { normalizeFieldDigits } from '@/utils/digits';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Save, FileText } from 'lucide-react';
@@ -39,7 +40,7 @@ export const ConsultationNotes: React.FC<ConsultationNotesProps> = ({
         </Button>
       </div>
 
-      <textarea
+      <textarea onInput={e => normalizeFieldDigits(e.currentTarget)}
         rows={4}
         value={notes}
         onChange={(e) => setNotes(e.target.value)}

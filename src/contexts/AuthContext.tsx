@@ -134,21 +134,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     if (!user) return;
     let active = true;
+    let revision = 0;
     const unsubscribe = onSnapshot(
       doc(db, 'users', user.uid),
+      { includeMetadataChanges: true },
       (snapshot) => {
-        if (!snapshot.exists()) return;
+        if (!snapshot.exists() && snapshot.metadata.fromCache) return;
+        const current = ++revision;
         void user.getIdTokenResult().then((tokenResult) => {
-          if (!active) return;
-          const data = { ...snapshot.data(), uid: snapshot.id } as User;
+          if (!active || current !== revision) return;
           const isTrustedAdmin = tokenResult.claims.admin === true ||
             (tokenResult.claims.email_verified === true &&
               typeof tokenResult.claims.email === 'string' &&
               tokenResult.claims.email.toLowerCase() === PRIMARY_ADMIN_EMAIL);
+          if (!snapshot.exists()) {
+            // A deleted profile revokes the site's access without deleting the Auth identity.
+            if (!isTrustedAdmin) {
+              setUserProfile(null);
+              setCustomerProfile(null);
+              setPharmacistProfile(null);
+            }
+            return;
+          }
+          const data = { ...snapshot.data(), uid: snapshot.id } as User;
           data.role = isTrustedAdmin ? 'admin' : data.role === 'admin' ? 'customer' : data.role;
           setUserProfile(data);
         }).catch(() => {
-          if (active) setUserProfile(null);
+          if (active && current === revision) setUserProfile(null);
         });
       },
       () => {
@@ -171,6 +183,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       (snap) => {
         if (snap.exists()) {
           setPharmacistProfile(snap.data() as PharmacistProfile);
+        } else if (!snap.metadata.fromCache) {
+          setPharmacistProfile(null);
         }
       },
       (err) => {

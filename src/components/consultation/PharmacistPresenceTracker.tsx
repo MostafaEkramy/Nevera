@@ -7,14 +7,16 @@ import { db, realtimeDb } from '@/services/firebase';
 /** Registers each approved pharmacist browser session and lets RTDB clear it on disconnect. */
 export const PharmacistPresenceTracker: React.FC = () => {
   const { user, userProfile, pharmacistProfile } = useAuth();
+  const uid = user?.uid;
 
   useEffect(() => {
-    if (!user || userProfile?.disabled || userProfile?.role !== 'pharmacist' || pharmacistProfile?.status !== 'approved') return;
+    if (!uid || userProfile?.disabled || userProfile?.role !== 'pharmacist' ||
+        pharmacistProfile?.status !== 'approved' || pharmacistProfile.userId !== uid) return;
 
     // The global receiver restores availability after checking for active calls.
     // Firestore presence follows availability changes. updatedAt guards concurrent edits.
     if (!realtimeDb) {
-      const profile = doc(db, 'pharmacistProfiles', user.uid);
+      const profile = doc(db, 'pharmacistProfiles', uid);
       const markOffline = () => {
         void runTransaction(db, async tx => {
           const current = (await tx.get(profile)).data();
@@ -41,7 +43,7 @@ export const PharmacistPresenceTracker: React.FC = () => {
       }
       if (connectionRef) return;
 
-      const nextRef = push(ref(database, `pharmacistPresence/${user.uid}`));
+      const nextRef = push(ref(database, `pharmacistPresence/${uid}`));
       connectionRef = nextRef;
       try {
         await onDisconnect(nextRef).remove();
@@ -58,7 +60,7 @@ export const PharmacistPresenceTracker: React.FC = () => {
         void remove(connectionRef);
       }
     };
-  }, [user, userProfile?.disabled, userProfile?.role, pharmacistProfile?.status]);
+  }, [uid, userProfile?.disabled, userProfile?.role, pharmacistProfile?.status, pharmacistProfile?.userId]);
 
   return null;
 };

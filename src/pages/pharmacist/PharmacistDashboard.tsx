@@ -1,13 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import {
-  PhoneCall,
-  Calendar,
-  Star,
-  AlertCircle,
-} from 'lucide-react';
+import { PhoneCall, Calendar, Star } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { realtimeDb } from '@/services/firebase';
 import {
   subscribeToPharmacistPresence,
   subscribeToPharmacistHistory,
@@ -23,21 +19,27 @@ export const PharmacistDashboard: React.FC = () => {
   const { user, userProfile, pharmacistProfile } = useAuth();
 
   const availability = pharmacistProfile?.availability;
-  const [isOnline, setIsOnline] = useState(false);
+  const [presence, setPresence] = useState<boolean>();
+  // Auth already watches the Firestore profile. An unresolved presence check
+  // must not render an offline warning every time this route mounts.
+  const isOnline = realtimeDb ? presence : availability !== 'offline';
+  const status = isOnline === undefined || !availability
+    ? undefined
+    : !isOnline ? 'offline' : availability;
   const [consultations, setConsultations] = useState<Consultation[] | null>();
   const [today, setToday] = useState(() => new Date().toDateString());
 
   useEffect(() => {
     if (!user) return;
 
-    const unsubscribePresence = subscribeToPharmacistPresence(user.uid, setIsOnline);
+    const unsubscribePresence = realtimeDb ? subscribeToPharmacistPresence(user.uid, setPresence) : undefined;
     const unsubscribeHistory = subscribeToPharmacistHistory(user.uid, sessions => {
       setToday(new Date().toDateString());
       setConsultations(sessions);
     }, () => setConsultations(null));
     return () => {
       unsubscribeHistory();
-      unsubscribePresence();
+      unsubscribePresence?.();
     };
   }, [user]);
 
@@ -50,23 +52,6 @@ export const PharmacistDashboard: React.FC = () => {
 
   return (
     <div className="flex flex-col gap-8 text-start">
-      {/* Offline Warning Banner */}
-      {(!isOnline || availability === 'busy') && (
-        <div className="rounded-2xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <AlertCircle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-            <div>
-              <h3 className="text-sm font-bold text-amber-900 dark:text-amber-200">
-                {t(isOnline ? 'pharmacist.dashboard.busyNotice' : 'pharmacist.dashboard.offlineNotice')}
-              </h3>
-              <p className="text-xs text-amber-700 dark:text-amber-300/80 mt-0.5">
-                {t(isOnline ? 'pharmacist.dashboard.busyHint' : 'pharmacist.dashboard.offlineHint')}
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Welcome & Availability Banner */}
       <div className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 sm:p-8 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div>
@@ -88,9 +73,11 @@ export const PharmacistDashboard: React.FC = () => {
           <span className="text-xs font-bold text-[var(--text-secondary)]">
             {t('pharmacist.availability.title')}:
           </span>
-          <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-bold ${isOnline ? 'bg-emerald-50 text-emerald-700' : 'bg-stone-100 text-stone-600'}`}>
-            <span className={`h-2 w-2 rounded-full ${isOnline ? 'bg-emerald-500' : 'bg-stone-400'}`} />
-            {t(!isOnline ? 'pharmacist.availability.offline' : availability === 'busy' ? 'pharmacist.availability.busy' : 'pharmacist.availability.available')}
+          <span role="status"
+            title={status === 'busy' ? t('pharmacist.dashboard.busyHint') : status === 'offline' ? t('pharmacist.dashboard.offlineHint') : undefined}
+            className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-bold ${status === 'available' ? 'bg-emerald-50 text-emerald-700' : status === 'busy' ? 'bg-amber-50 text-amber-800' : 'bg-stone-100 text-stone-600'}`}>
+            <span className="h-2 w-2 rounded-full bg-current" />
+            {status ? t(`pharmacist.availability.${status}`) : t('common.loading')}
           </span>
         </div>
       </div>

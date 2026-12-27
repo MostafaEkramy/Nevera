@@ -1,3 +1,4 @@
+import { westernDigits } from '@/utils/digits';
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -133,7 +134,7 @@ export const OrderDetailPage: React.FC = () => {
             </span>
             <div className="flex items-center gap-2">
               <Phone className="w-4 h-4 text-burgundy-rose shrink-0" />
-              <span dir="ltr">{order.customerInfo.phone}</span>
+              <span dir="ltr">{westernDigits(order.customerInfo.phone || '')}</span>
             </div>
             <div className="flex items-start gap-2">
               <MapPin className="w-4 h-4 text-burgundy-rose shrink-0 mt-0.5" />

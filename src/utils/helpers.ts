@@ -17,7 +17,7 @@ export function formatDate(dateString: string | number, locale = 'en'): string {
   if (!dateString) return '';
   const date = new Date(dateString);
   if (isNaN(date.getTime())) return String(dateString);
-  return date.toLocaleDateString(locale === 'ar' ? 'ar-EG' : 'en-US', {
+  return date.toLocaleDateString(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US', {
     year: 'numeric',
     month: 'short',
     day: 'numeric',

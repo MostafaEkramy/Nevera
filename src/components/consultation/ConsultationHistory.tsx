@@ -57,7 +57,7 @@ function SessionRow({ session, expanded, toggle, draft, onDraftChange }: {
             {Number.isFinite(started.getTime()) && (
               <time dateTime={session.startedAt} className="inline-flex items-center gap-1.5">
                 <CalendarDays aria-hidden="true" className="size-4" />
-                {started.toLocaleString(language === 'ar' ? 'ar-EG' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' })}
+                {started.toLocaleString(language === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' })}
               </time>
             )}
             <span className="inline-flex items-center gap-1.5">

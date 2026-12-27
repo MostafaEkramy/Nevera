@@ -1,3 +1,4 @@
+import { normalizeFieldDigits } from '@/utils/digits';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -150,12 +151,12 @@ export const ConsultationPage: React.FC = () => {
               </h2>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_minmax(12rem,0.8fr)]">
                 <label className="flex min-w-0 flex-col gap-1.5 text-sm font-semibold">{t('shopUI.name')}
-                  <input required maxLength={120} autoComplete="name" value={patientName} onChange={(e) => setPatientName(e.target.value)} className="h-12 min-w-0 rounded-xl border px-3 text-base font-normal outline-none focus:border-burgundy-primary focus:ring-2 focus:ring-burgundy-primary/15" />
+                  <input onInput={e => normalizeFieldDigits(e.currentTarget)} required maxLength={120} autoComplete="name" value={patientName} onChange={(e) => setPatientName(e.target.value)} className="h-12 min-w-0 rounded-xl border px-3 text-base font-normal outline-none focus:border-burgundy-primary focus:ring-2 focus:ring-burgundy-primary/15" />
                 </label>
                 <AgeField value={patientAge} onChange={setPatientAge} />
               </div>
               <label className="mt-4 flex flex-col gap-1.5 text-sm font-semibold">{t('shopUI.problem')}
-                <textarea required rows={3} maxLength={2000} value={patientProblem} onChange={(e) => setPatientProblem(e.target.value)} className="resize-y rounded-xl border px-3 py-2 text-base font-normal outline-none focus:border-burgundy-primary focus:ring-2 focus:ring-burgundy-primary/15" />
+                <textarea onInput={e => normalizeFieldDigits(e.currentTarget)} required rows={3} maxLength={2000} value={patientProblem} onChange={(e) => setPatientProblem(e.target.value)} className="resize-y rounded-xl border px-3 py-2 text-base font-normal outline-none focus:border-burgundy-primary focus:ring-2 focus:ring-burgundy-primary/15" />
               </label>
               <div className="mt-5 flex flex-wrap gap-2">
                 <Button type="submit" loading={requesting} className="min-h-11 flex-1 font-semibold sm:flex-none">{t('shopUI.send')}</Button>

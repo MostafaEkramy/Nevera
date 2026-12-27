@@ -1,3 +1,4 @@
+import { westernDigits } from '@/utils/digits';
 import { useEffect, useState, type FormEvent } from 'react';
 import { CalendarDays, CheckCircle2, ClipboardList, Send, UserPlus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -18,7 +19,7 @@ type View = 'referrals' | 'sent' | 'inbox';
 type Draft = DoctorAppointment | 'external';
 const card = 'min-w-0 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-sm sm:p-6 [overflow-wrap:anywhere]';
 const muted = 'text-sm text-[var(--text-secondary)]';
-const dateText = (date: string, ar: boolean) => new Date(date).toLocaleString(ar ? 'ar-EG' : 'en-GB', {
+const dateText = (date: string, ar: boolean) => new Date(date).toLocaleString(ar ? 'ar-EG-u-nu-latn' : 'en-GB', {
   dateStyle: 'medium', timeStyle: 'short',
 });
 
@@ -81,7 +82,7 @@ function PatientContact({ row }: { row: Prescription }) {
   const { isRTL: ar } = useLanguage();
   const [phone, setPhone] = useState<string | null>(row.phone || null);
   const [busy, setBusy] = useState(false);
-  if (phone !== null) return <bdi dir="ltr">{phone || (ar ? 'لا يوجد رقم مسجّل' : 'No number on file')}</bdi>;
+  if (phone !== null) return <bdi dir="ltr">{westernDigits(phone) || (ar ? 'لا يوجد رقم مسجّل' : 'No number on file')}</bdi>;
   return <button type="button" disabled={busy} className="min-h-11 font-semibold text-burgundy-primary underline"
     onClick={async () => {
       setBusy(true);
@@ -135,7 +136,7 @@ function PrescriptionList({ rows, admin }: { rows: Prescription[]; admin: boolea
           </div>
           <p className={muted}><bdi>{row.doctorName}</bdi> · {dateText(row.createdAt, ar)}</p>
           {admin && <div className={muted}><PatientContact row={row} /></div>}
-          {!admin && row.phone && <bdi dir="ltr" className={muted}>{row.phone}</bdi>}
+          {!admin && row.phone && <bdi dir="ltr" className={muted}>{westernDigits(row.phone)}</bdi>}
         </div>
         <span className={row.status === 'dispensed' ? 'font-semibold text-emerald-700' : 'font-semibold text-amber-800'}>
           {labels[row.status]}

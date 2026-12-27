@@ -13,17 +13,17 @@ import { appModules, localEndpoint } from './firebase-emulator.mjs';
 const endpoint = localEndpoint('FIRESTORE_EMULATOR_HOST');
 setLogLevel('silent');
 
-async function client(t, role = 'admin') {
+async function client(t, role = 'admin', claims = {}) {
   const uid = randomUUID();
   const app = initializeApp({ projectId: 'demo-nevera-verification', apiKey: 'synthetic' }, uid);
   const db = getFirestore(app);
   connectFirestoreEmulator(db, endpoint.hostname, Number(endpoint.port), {
-    mockUserToken: { sub: uid, admin: role === 'admin' },
+    mockUserToken: { sub: uid, admin: role === 'admin', ...claims },
   });
   t.after(async () => { await terminate(db); await deleteApp(app); });
   if (role !== 'admin') {
     await setDoc(doc(db, 'users', uid), {
-      uid, email: 'sample@example.invalid', displayName: 'Example',
+      uid, email: claims.email || 'sample@example.invalid', displayName: 'Example',
       role, disabled: false, phone: '', photoURL: '',
     });
   }
@@ -34,6 +34,46 @@ async function client(t, role = 'admin') {
 const exists = async ref => (await getDocFromServer(ref)).exists();
 const denied = promise => assert.rejects(promise, { code: 'permission-denied' });
 const intake = { name: 'Example', age: 30, problem: 'Sample question' };
+
+test('admin management protects the primary address, admin rows and the acting account before any delete', async t => {
+  const actor = await client(t);
+  const primary = await client(t, 'customer', { email: 'nevera@gmail.com', email_verified: true });
+  const ordinary = await client(t, 'customer');
+  const store = await actor.service('admin');
+  const own = doc(actor.db, 'users', actor.uid);
+  await setDoc(own, { uid: actor.uid, email: 'staff@example.invalid', displayName: 'Staff',
+    role: 'customer', disabled: false, phone: '', photoURL: '' });
+
+  // Seed a pre-existing admin marker using the local emulator fixture API only.
+  const old = randomUUID();
+  const response = await fetch(new URL('/v1/projects/demo-nevera-verification/databases/(default)/documents/users/' + old, endpoint), {
+    method: 'PATCH', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fields: { uid: { stringValue: old }, role: { stringValue: 'admin' },
+      displayName: { stringValue: 'Staff' }, email: { stringValue: 'old@example.invalid' }, disabled: { booleanValue: false } } }),
+  });
+  assert.equal(response.ok, true);
+  for (const uid of [primary.uid, old, actor.uid]) {
+    const ref = doc(actor.db, 'users', uid);
+    const before = (await getDocFromServer(ref)).data();
+    await assert.rejects(store.updateUserDisabledStatus(uid, true), /protected/);
+    await assert.rejects(store.updateAdminUser(uid, { role: 'customer', displayName: 'Edited', phone: '', disabled: false }), /protected/);
+    await assert.rejects(store.deleteAdminUser(uid), /protected/);
+    await denied(updateDoc(ref, { disabled: true }));
+    await denied(updateDoc(ref, { role: 'pharmacist' }));
+    await denied(deleteDoc(ref));
+    await denied(deleteDoc(doc(actor.db, 'pharmacistProfiles', uid)));
+    assert.deepEqual((await getDocFromServer(ref)).data(), before);
+  }
+  const customer = doc(actor.db, 'users', ordinary.uid);
+  await denied(updateDoc(customer, { role: 'admin' }));
+  await denied(updateDoc(customer, { email: 'nevera@gmail.com' }));
+  await store.updateUserDisabledStatus(ordinary.uid, true);
+  assert.equal((await getDocFromServer(customer)).data().disabled, true);
+  await store.updateAdminUser(ordinary.uid, { role: 'customer', displayName: 'Updated', phone: '٠١٢', disabled: false });
+  assert.equal((await getDocFromServer(customer)).data().phone, '012');
+  await store.deleteAdminUser(ordinary.uid);
+  assert.equal(await exists(customer), false);
+});
 
 test('session deletion removes both histories, intake, report and signaling but keeps a booking', async t => {
   const admin = await client(t);

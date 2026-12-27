@@ -1,3 +1,4 @@
+import { westernDigits } from '@/utils/digits';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -30,7 +31,7 @@ export const ProfilePage: React.FC = () => {
 
   const [activeTab, setActiveTab] = useState<'personal' | 'skin' | 'routines'>('personal');
   const [displayName, setDisplayName] = useState(userProfile?.displayName || '');
-  const [phone, setPhone] = useState(userProfile?.phone || '');
+  const [phone, setPhone] = useState(westernDigits(userProfile?.phone || ''));
   const [skinType, setSkinType] = useState(customerProfile?.skinType || 'normal');
   const [skinConcerns, setSkinConcerns] = useState<string[]>(customerProfile?.skinConcerns || []);
   const [allergies, setAllergies] = useState<string>(customerProfile?.allergies?.join(', ') || '');
@@ -40,7 +41,7 @@ export const ProfilePage: React.FC = () => {
   useEffect(() => {
     if (userProfile) {
       setDisplayName(userProfile.displayName || '');
-      setPhone(userProfile.phone || '');
+      setPhone(westernDigits(userProfile.phone || ''));
     }
     if (customerProfile) {
       setSkinType(customerProfile.skinType || 'normal');
@@ -165,6 +166,7 @@ export const ProfilePage: React.FC = () => {
 
           <Input
             label={t('auth.register.phone')}
+            type="tel"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
           />

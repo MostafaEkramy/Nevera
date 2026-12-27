@@ -443,6 +443,8 @@ const ar = {
     },
     users: {
       title: 'إدارة المستخدمين',
+      description: 'إدارة ملفات المستخدمين وصلاحياتهم. حسابات الإدارة للعرض فقط.',
+      protected: 'حساب محمي',
       deleteTitle: 'حذف ملف المستخدم؟',
       deleteWarning: 'سيُحذف ملف {{name}} وبيانات التحقق الخاصة به نهائيًا من Firestore فقط. سيبقى حساب تسجيل الدخول في Firebase Authentication، وستبقى الطلبات والجلسات والحجوزات.',
       deleted: 'تم حذف ملف المستخدم من Firestore.',

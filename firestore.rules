@@ -45,6 +45,20 @@ service cloud.firestore {
       return hasAdminIdentity() && isAuthenticated();
     }
 
+    // Management must never lock out the caller or mutate an administrator.
+    // Profile markers protect an account but do not grant admin privileges.
+    function primaryAddress(email) {
+      return email is string && email.trim().lower() == 'nevera@gmail.com';
+    }
+
+    function canManageAccount(userId) {
+      return isAdmin() && !isIdentityOwner(userId) &&
+        (!exists(userPath(userId)) || (
+          get(userPath(userId)).data.get('role', '') != 'admin' &&
+          !primaryAddress(get(userPath(userId)).data.get('email', ''))
+        ));
+    }
+
     function isPharmacist() {
       return isAuthenticated() && getUserData().role == 'pharmacist';
     }
@@ -78,6 +92,7 @@ service cloud.firestore {
       // fields belong in pharmacistProfiles, not in this collection.
       allow read: if isIdentityOwner(userId) || isAdmin();
       allow create: if isAdmin() && request.resource.data.role == 'doctor' &&
+        !primaryAddress(request.resource.data.email) &&
         request.resource.data.uid == userId && request.resource.data.disabled == false &&
         request.resource.data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'phone',
           'photoURL', 'createdAt', 'updatedAt', 'disabled', 'doctorId']) &&
@@ -93,6 +108,8 @@ service cloud.firestore {
         request.resource.data.uid == userId &&
         request.resource.data.email is string &&
         request.resource.data.email.size() <= 254 &&
+        (!primaryAddress(request.resource.data.email) ||
+          primaryAddress(request.auth.token.get('email', ''))) &&
         request.resource.data.displayName is string &&
         request.resource.data.displayName.size() > 0 &&
         request.resource.data.displayName.size() <= 120 &&
@@ -110,8 +127,21 @@ service cloud.firestore {
                         request.resource.data.displayName.size() <= 120 &&
                         request.resource.data.phone is string &&
                         request.resource.data.phone.size() <= 32 &&
-                        request.resource.data.photoURL is string) || isAdmin();
-      allow delete: if isAdmin();
+                        request.resource.data.photoURL is string);
+      allow update: if canManageAccount(userId) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'displayName', 'phone', 'role', 'disabled', 'updatedAt'
+        ]) &&
+        request.resource.data.disabled is bool &&
+        request.resource.data.displayName is string &&
+        request.resource.data.displayName.size() > 0 &&
+        request.resource.data.displayName.size() <= 120 &&
+        request.resource.data.get('phone', '') is string &&
+        request.resource.data.get('phone', '').size() <= 32 &&
+        ((resource.data.role == 'doctor' && request.resource.data.role == 'doctor') ||
+         (resource.data.role in ['customer', 'pharmacist'] &&
+          request.resource.data.role in ['customer', 'pharmacist']));
+      allow delete: if canManageAccount(userId);
     }
 
     // ─── Customer Profiles ────────────────────────────────────────
@@ -129,7 +159,7 @@ service cloud.firestore {
         request.resource.data.skinType is string &&
         request.resource.data.skinConcerns is list && request.resource.data.skinConcerns.size() <= 30 &&
         request.resource.data.allergies is list && request.resource.data.allergies.size() <= 30) || isAdmin();
-      allow delete: if isAdmin();
+      allow delete: if canManageAccount(userId);
     }
 
     // ─── Pharmacist Profiles ──────────────────────────────────────
@@ -163,7 +193,7 @@ service cloud.firestore {
                         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['availability', 'updatedAt']) &&
                         request.resource.data.availability in ['available', 'busy', 'offline'])
                     || isAdmin();
-      allow delete: if isAdmin();
+      allow delete: if canManageAccount(userId);
     }
 
     // Small manifests are loaded separately from the private file contents.
@@ -202,7 +232,7 @@ service cloud.firestore {
         validFile('syndicateCard', request.resource.data.syndicateCard) &&
         validFile('practiceLicense', request.resource.data.practiceLicense);
       allow update: if isAdmin();
-      allow delete: if isAdmin();
+      allow delete: if canManageAccount(userId);
 
       match /verificationChunks/{chunkId} {
         function staging() {
@@ -223,7 +253,7 @@ service cloud.firestore {
         allow get: if (isIdentityOwner(userId) &&
           (!exists(userPath(userId)) || get(userPath(userId)).data.get('disabled', false) != true)) || isAdmin();
         allow create, update: if staging() && validChunk(request.resource.data);
-        allow delete: if staging() || isAdmin();
+        allow delete: if staging() || canManageAccount(userId);
       }
     }
 

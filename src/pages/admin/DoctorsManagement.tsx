@@ -1,3 +1,4 @@
+import { westernDigits } from '@/utils/digits';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CalendarDays, Plus, Stethoscope, Trash2 } from 'lucide-react';
@@ -81,7 +82,7 @@ export const DoctorsManagement: React.FC = () => {
     setEditingId(doctor.id);
     setLinkAccount(!doctor.hasAccount);
     document.getElementById('doctor-form')?.scrollIntoView({ block: 'start' });
-    setForm({ name: doctor.name, specialty: doctor.specialty, clinicAddress: doctor.clinicAddress || '', phone: doctor.phone || '' });
+    setForm({ name: doctor.name, specialty: doctor.specialty, clinicAddress: doctor.clinicAddress || '', phone: westernDigits(doctor.phone || '') });
   };
 
   const toggleDoctor = async (doctor: Doctor) => {
@@ -132,7 +133,10 @@ export const DoctorsManagement: React.FC = () => {
             ['phone', ar ? 'هاتف العيادة' : 'Clinic phone'],
           ] as const).map(([key, label]) => (
             <label key={key} className="mb-3 flex flex-col gap-1.5 text-xs font-semibold text-[var(--text-secondary)]">{label}
-              <input disabled={saving} maxLength={key === 'phone' ? 32 : 120} required={key === 'name' || key === 'specialty'} value={form[key]} onChange={(event) => setForm((current) => ({ ...current, [key]: event.target.value }))} className="h-10 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-3 text-sm font-normal text-[var(--text-primary)]" />
+              <input type={key === 'phone' ? 'tel' : 'text'} dir={key === 'phone' ? 'ltr' : undefined} disabled={saving} maxLength={key === 'phone' ? 32 : 120} required={key === 'name' || key === 'specialty'} value={form[key]} onChange={(event) => {
+                const value = westernDigits(event.currentTarget.value);
+                setForm(current => ({ ...current, [key]: value }));
+              }} className="h-10 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-3 text-sm font-normal text-[var(--text-primary)]" />
             </label>
           ))}
           {editing && !editing.hasAccount && <label className="my-4 flex items-center gap-2 text-sm">
@@ -164,7 +168,7 @@ export const DoctorsManagement: React.FC = () => {
             {doctors.length === 0 && <p className="py-8 text-center text-xs text-[var(--text-muted)]">{ar ? 'لم تتم إضافة أطباء بعد.' : 'No doctors have been added.'}</p>}
             {doctors.map((doctor) => (
               <div key={doctor.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                <div><p className="text-sm font-semibold text-[var(--text-primary)]">{doctor.name}</p><p className="text-xs font-semibold text-burgundy-primary">{doctor.hasAccount ? (ar ? 'حساب مرتبط' : 'Account linked') : (ar ? 'بدون حساب' : 'No login')}</p><p className="text-xs text-[var(--text-muted)]">{doctor.specialty}{doctor.clinicAddress ? ` · ${doctor.clinicAddress}` : ''}</p>{doctor.phone && <p className="text-xs text-[var(--text-muted)]">{doctor.phone}</p>}</div>
+                <div><p className="text-sm font-semibold text-[var(--text-primary)]">{doctor.name}</p><p className="text-xs font-semibold text-burgundy-primary">{doctor.hasAccount ? (ar ? 'حساب مرتبط' : 'Account linked') : (ar ? 'بدون حساب' : 'No login')}</p><p className="text-xs text-[var(--text-muted)]">{doctor.specialty}{doctor.clinicAddress ? ` · ${doctor.clinicAddress}` : ''}</p>{doctor.phone && <p className="text-xs text-[var(--text-muted)]" dir="ltr">{westernDigits(doctor.phone)}</p>}</div>
                 <div className="flex items-center gap-2">
                   <button type="button" disabled={saving} onClick={() => void toggleDoctor(doctor)} className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${doctor.active ? 'bg-emerald-100 text-emerald-700' : 'bg-stone-100 text-stone-600'}`}>{doctor.active ? (ar ? 'نشط' : 'Active') : (ar ? 'متوقف' : 'Inactive')}</button>
                   <button type="button" disabled={saving} onClick={() => editDoctor(doctor)} className="text-xs font-semibold text-burgundy-primary hover:underline">{ar ? 'تعديل' : 'Edit'}</button>
@@ -185,7 +189,7 @@ export const DoctorsManagement: React.FC = () => {
             {appointments.map((appointment) => (
               <tr key={appointment.id}>
                 <td className="p-3"><p className="font-semibold text-[var(--text-primary)]">{appointment.customerName}</p><p className="text-[var(--text-muted)]">{appointment.doctorName} · {ar ? 'عن طريق' : 'via'} {appointment.pharmacistName}</p></td>
-                <td className="p-3 text-[var(--text-secondary)]">{new Date(appointment.appointmentAt).toLocaleString(ar ? 'ar-EG' : 'en-GB')}</td>
+                <td className="p-3 text-[var(--text-secondary)]">{new Date(appointment.appointmentAt).toLocaleString(ar ? 'ar-EG-u-nu-latn' : 'en-GB')}</td>
                 <td className="max-w-xs p-3 text-[var(--text-secondary)]">{appointment.reason}</td>
                 <td className="p-3">{statuses[appointment.status]}</td>
                 <td className="p-3"><div className="flex gap-2">{appointment.status === 'requested' && <><button onClick={() => void changeAppointmentStatus(appointment, 'confirmed')} className="font-semibold text-emerald-700">{ar ? 'تأكيد' : 'Confirm'}</button><button onClick={() => void changeAppointmentStatus(appointment, 'cancelled')} className="font-semibold text-rose-600">{ar ? 'إلغاء' : 'Cancel'}</button></>}</div></td>

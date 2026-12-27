@@ -23,7 +23,7 @@ import { addVerificationFiles, prepareVerificationFiles, removeStagedParts, veri
 import { VERIFICATION_MAX_PARTS } from '@/utils/verificationCodec';
 import type { User, UserRole, PharmacistProfile } from '@/types';
 
-export const PRIMARY_ADMIN_EMAIL = 'nevera@gmail.com';
+export { PRIMARY_ADMIN_EMAIL } from '@/utils/adminAccounts';
 
 // If the tab closes between Auth signup and a large Firestore submission,
 // the same signed-in applicant can finish with their password and files again.
