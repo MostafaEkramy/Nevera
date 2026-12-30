@@ -10,16 +10,17 @@ interface NumericInputProps {
   integer?: boolean;
   required?: boolean;
   hideLabel?: boolean;
+  placeholder?: string;
 }
 
 // Use one text-backed spinbutton so browsers cannot switch the rendered
 // numerals to the system locale after stepping or pasting a value.
 export default function NumericInput({
-  label, value, onChange, integer = false, required = false, hideLabel = false,
+  label, value, onChange, integer = false, required = false, hideLabel = false, placeholder,
 }: NumericInputProps) {
   const { t } = useTranslation();
   const id = useId();
-  const changeBy = (direction: 1 | -1) => onChange(stepPrice(value, direction));
+  const changeBy = (direction: 1 | -1) => onChange(stepPrice(value || placeholder || '', direction));
 
   return (
     <div className="min-w-0 text-start">
@@ -40,6 +41,7 @@ export default function NumericInput({
           aria-valuemin={0}
           aria-valuenow={value === '' ? undefined : Number(value)}
           value={value}
+          placeholder={placeholder}
           onChange={event => {
             const next = normalizePriceInput(event.currentTarget.value);
             if (next !== null && !(integer && next.includes('.'))) onChange(next);

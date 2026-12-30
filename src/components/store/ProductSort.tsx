@@ -19,9 +19,10 @@ export const ProductSort: React.FC<ProductSortProps> = ({ value, onChange, class
         <ArrowUpDown className="w-3.5 h-3.5" />
       </div>
       <select
+        aria-label={t('store.sortBy')}
         value={value}
         onChange={(e) => onChange(e.target.value as SortOption)}
-        className="w-full sm:w-auto h-10 ps-8 pe-8 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-secondary)] text-xs font-medium appearance-none focus:outline-none focus:ring-2 focus:ring-burgundy-primary/40 focus:border-burgundy-primary cursor-pointer"
+        className="w-full min-w-0 sm:w-auto h-11 ps-8 pe-4 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-secondary)] text-sm font-medium appearance-none focus-visible:ring-2 focus-visible:ring-burgundy-primary cursor-pointer"
       >
         <option value="featured">{t('store.featured')}</option>
         <option value="priceLowHigh">{t('store.priceLowHigh')}</option>

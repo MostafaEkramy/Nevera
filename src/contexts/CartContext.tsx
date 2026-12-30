@@ -37,7 +37,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
       localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(compact));
     } catch (e) {
-      console.error('Failed to save cart to localStorage:', e);
+      if (import.meta.env.DEV) console.error('Failed to save cart to localStorage:', e);
     }
   }, [items]);
 

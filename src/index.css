@@ -5,7 +5,7 @@
   --color-burgundy-deep: #3E0D28;
   --color-burgundy-primary: #7B1E45;
   --color-burgundy-wine: #942954;
-  --color-burgundy-muted: #B0587A;
+  --color-burgundy-muted: #904262;
   --color-burgundy-rose: #D194AE;
   --color-blush: #F5D6E6;
   --color-cream: #FDF4F8;
@@ -21,7 +21,7 @@
   --bg-muted: #F8E6EF;
   --text-primary: #2D081D;
   --text-secondary: #612142;
-  --text-muted: #8E5B74;
+  --text-muted: #79475F;
   --border-color: #EBCFE0;
   --border-subtle: #F4E1EC;
   --border-accent: #7B1E45;
@@ -39,12 +39,20 @@
   --border-accent: #D49B6A;
 }
 
-* {
-  border-color: var(--border-color);
+@layer base {
+  * {
+    border-color: var(--border-color);
+  }
+}
+
+:is(input, textarea)::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
 }
 
 html {
   scroll-behavior: smooth;
+  scroll-padding-top: 5.5rem;
   font-family: var(--font-sans);
 }
 
@@ -192,14 +200,36 @@ html[dir="rtl"] :where(*) {
   transform: scaleX(-1);
 }
 
-.site-header :is(a, button) {
+:is(.site-header, .site-footer) :is(a, button),
+[role="dialog"] button {
   min-inline-size: 44px;
   min-block-size: 44px;
 }
 
-.site-header :is(a, button):focus-visible {
+:is(a, button, input, textarea, select, summary, [tabindex="0"]):focus-visible {
   outline: 3px solid var(--border-accent);
   outline-offset: 3px;
+  box-shadow: 0 0 0 3px var(--bg-surface);
+}
+
+.site-footer a:focus-visible {
+  outline-color: var(--color-cream);
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0s !important;
+    animation: none !important;
+  }
+}
+
+@media (forced-colors: active) {
+  .text-gradient-burgundy {
+    background: none;
+    -webkit-text-fill-color: currentColor;
+  }
 }
 
 /* Scrollbar Utility */

@@ -8,7 +8,6 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import {
-  addConsultationNotes,
   subscribeToConsultation,
   subscribeToActiveConsultations,
   getActiveDoctors,
@@ -17,7 +16,6 @@ import {
 import { catalogIndex } from '@/services/catalog';
 import type { Consultation, CustomerProfile, Doctor, Product } from '@/types';
 import CustomerInfo from '@/components/pharmacist/CustomerInfo';
-import ConsultationNotes from '@/components/pharmacist/ConsultationNotes';
 import ConsultationReportForm from '@/components/pharmacist/ConsultationReportForm';
 import PharmacistAvatar from '@/components/avatar/PharmacistAvatar';
 import AvatarModelSelect from '@/components/avatar/AvatarModelSelect';
@@ -36,7 +34,7 @@ export const ConsultationRoom: React.FC = () => {
   const { state } = useLocation();
   const { user } = useAuth();
   const sessionId = (state as { consultationId?: string } | null)?.consultationId;
-  // Changing patients must also clear unsaved notes, products and referral fields.
+  // Changing patients must also clear unsaved reports, products and referral fields.
   return <SessionRoom key={JSON.stringify([user?.uid, sessionId])} initialConsultationId={sessionId} />;
 };
 
@@ -131,16 +129,6 @@ function SessionRoom({ initialConsultationId }: { initialConsultationId?: string
       }
     : null;
 
-  const handleSaveNotes = async (notes: string) => {
-    if (!activeConsultation) return;
-    try {
-      await addConsultationNotes(activeConsultation.id, notes);
-      toast.success(t('pharmacist.consultation.savedNotes'));
-    } catch {
-      toast.error(t('common.errorMessage'));
-    }
-  };
-
   const handleBookReferral = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!activeConsultation || !user || !doctorId || !referralReason.trim() || !appointmentAt) return;
@@ -204,17 +192,17 @@ function SessionRoom({ initialConsultationId }: { initialConsultationId?: string
             <div>
               <p className="text-sm font-bold text-burgundy-primary dark:text-cream">{t('toast.consultationEnded')}</p>
               <p className="mt-1 text-sm text-[var(--text-secondary)]">
-                {t(activeConsultation.pharmacistReport ? 'pharmacist.reports.sent' : 'pharmacist.reports.afterCall')}
+                {!activeConsultation.reportConsent ? t('account.call.readOnly') : t(activeConsultation.pharmacistReport ? 'pharmacist.reports.sent' : 'pharmacist.reports.afterCall')}
               </p>
             </div>
             <Button variant="ghost" onClick={() => navigate(activeConsultation.pharmacistReport ? '/pharmacist/history?status=submitted' : '/pharmacist/history?status=pending')}>
               {t(activeConsultation.pharmacistReport ? 'pharmacist.sidebar.history' : 'pharmacist.reports.later')}
             </Button>
           </div>
-          <ConsultationReportForm
+          {activeConsultation.reportConsent && <ConsultationReportForm
             key={activeConsultation.id + (activeConsultation.pharmacistReport?.updatedAt ?? '')}
             session={activeConsultation}
-          />
+          />}
         </section>
       )}
 
@@ -262,8 +250,6 @@ function SessionRoom({ initialConsultationId }: { initialConsultationId?: string
             </>
           )}
 
-          {/* Clinical Notes Editor */}
-          {activeConsultation && <ConsultationNotes key={activeConsultation.id} initialNotes={activeConsultation.notes} onSave={handleSaveNotes} />}
         </div>
 
         {/* Right Column: Customer Info & Product Recommendation Tool */}

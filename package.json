@@ -3,18 +3,26 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "check:i18n": "node audit/check-i18n.mjs",
+    "build": "npm run check:i18n && tsc -b && vite build && node server/checkCheckout.mjs",
     "lint": "oxlint",
     "test:security": "node --test audit/tests/security-regression.test.mjs",
     "test:verification": "node --test audit/tests/verification-codec.test.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@google-cloud/firestore": "9.4.1",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
+    "@vercel/oidc": "6.0.9",
     "firebase": "^13.4.0",
+    "firebase-admin": "^14.7.0",
+    "google-auth-library": "11.4.1",
     "i18next": "^27.2.10",
     "i18next-browser-languagedetector": "^8.3.1",
     "lucide-react": "^1.84.0",

@@ -7,6 +7,7 @@ import {
 } from 'firebase/auth';
 import { getFirestore, type Firestore } from 'firebase/firestore';
 import { getDatabase, type Database } from 'firebase/database';
+import { configureAppCheck } from './appCheck';
 
 const cleanEnv = (val?: string): string | undefined =>
   val ? val.trim().replace(/^["']|["']$/g, '') : undefined;
@@ -23,12 +24,13 @@ const firebaseConfig = {
 };
 
 if (!firebaseConfig.apiKey) {
-  console.error(
+  if (import.meta.env.DEV) console.error(
     'Firebase configuration is missing at build time. Set VITE_FIREBASE_* in Vercel Environment Variables and trigger a fresh Redeploy without build cache.'
   );
 }
 
 const app: FirebaseApp = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+configureAppCheck(app);
 
 // Email/password sign-in only needs session persistence at startup.
 const auth = initializeAuth(app, {

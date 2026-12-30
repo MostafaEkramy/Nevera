@@ -1,0 +1,51 @@
+// Local Auth + Firestore only. No messages or verification documents are sent.
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import test from 'node:test';
+import { deleteApp, initializeApp } from 'firebase/app';
+import { connectAuthEmulator, getAuth } from 'firebase/auth';
+import { connectFirestoreEmulator, doc, getDocFromServer, getFirestore, terminate, updateDoc } from 'firebase/firestore';
+import { appModules, localEndpoint } from './firebase-emulator.mjs';
+
+test('contact-only pharmacist application is private, pending, offline and has no verification files', async t => {
+  const host = localEndpoint('FIRESTORE_EMULATOR_HOST');
+  const authHost = localEndpoint('FIREBASE_AUTH_EMULATOR_HOST');
+  const config = { projectId: 'demo-nevera-verification', apiKey: 'synthetic' };
+  const app = initializeApp(config, randomUUID());
+  const admin = initializeApp(config, randomUUID());
+  const other = initializeApp(config, randomUUID());
+  const db = getFirestore(app);
+  const adminDb = getFirestore(admin);
+  const otherDb = getFirestore(other);
+  connectAuthEmulator(getAuth(app), authHost.origin, { disableWarnings: true });
+  connectFirestoreEmulator(db, host.hostname, Number(host.port));
+  connectFirestoreEmulator(adminDb, host.hostname, Number(host.port), { mockUserToken: { sub: randomUUID(), admin: true } });
+  connectFirestoreEmulator(otherDb, host.hostname, Number(host.port), { mockUserToken: { sub: randomUUID() } });
+  t.after(async () => {
+    await Promise.all([db, adminDb, otherDb].map(client => terminate(client)));
+    await Promise.all([app, admin, other].map(client => deleteApp(client)));
+  });
+  const modules = await appModules(t, app);
+  const { registerUser, updateUserProfile } = await modules.ssrLoadModule('/src/services/auth.ts');
+  const opts = { verificationMethod: 'contact', phone: '01000000000', universityName: 'Test', specialization: 'Test' };
+  const args = [randomUUID() + '@example.invalid', randomUUID(), 'Test', 'pharmacist'];
+  await assert.rejects(registerUser(...args, { ...opts, phone: '' }), /Invalid contact application/);
+  assert.equal(getAuth(app).currentUser, null);
+  const { uid } = await registerUser(...args, opts);
+  const profileRef = doc(db, 'pharmacistProfiles', uid);
+  const data = (await getDocFromServer(doc(adminDb, 'pharmacistProfiles', uid))).data();
+  assert.equal(data.status, 'pending');
+  assert.equal(data.availability, 'offline');
+  assert.equal(data.verificationMethod, 'contact');
+  assert.equal((await getDocFromServer(doc(adminDb, 'pharmacistVerificationDocuments', uid))).exists(), false);
+  const denied = { code: 'permission-denied' };
+  await assert.rejects(getDocFromServer(doc(otherDb, 'pharmacistProfiles', uid)), denied);
+  await assert.rejects(updateDoc(profileRef, { status: 'approved' }), denied);
+  await assert.rejects(updateDoc(profileRef, { availability: 'available' }), denied);
+  await updateUserProfile(uid, { displayName: 'Updated', role: 'admin', isAdmin: true, email: 'other@example.invalid' });
+  const account = (await getDocFromServer(doc(adminDb, 'users', uid))).data();
+  assert.equal(account.role, 'pharmacist');
+  assert.equal(account.email, args[0]);
+  assert.equal(account.displayName, 'Updated');
+  assert.equal(account.isAdmin, undefined);
+});

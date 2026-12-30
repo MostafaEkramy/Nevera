@@ -1,3 +1,4 @@
+import { logAdminAction } from './audit';
 import { deleteApp, initializeApp } from 'firebase/app';
 import {
   connectAuthEmulator, createUserWithEmailAndPassword, deleteUser, initializeAuth, inMemoryPersistence,
@@ -14,7 +15,7 @@ import type { Doctor, DoctorAppointment, Prescription } from '@/types';
 export async function createDoctorAccount(
   doctor: Omit<Doctor, 'id' | 'hasAccount'>, email: string, password: string, existingId?: string
 ) {
-  if (!auth.currentUser || !doctor.name.trim() || !doctor.specialty.trim() || password.length < 10) {
+  if (!auth.currentUser || !doctor.name.trim() || !doctor.specialty.trim() || password.length < 15) {
     throw new Error('Invalid account details');
   }
   // Admin-only query before creating even a regular Auth identity.
@@ -46,6 +47,7 @@ export async function createDoctorAccount(
         };
         tx.set(profile, { ...fields, hasAccount: true, updatedAt: serverTimestamp() }, { merge: true });
         tx.set(mapping, { uid: user.uid });
+        logAdminAction(tx, 'account.role', user.uid);
         tx.set(identity, {
           uid: user.uid, displayName: fields.name, email: user.email, phone: fields.phone,
           photoURL: '', role: 'doctor', disabled: false, doctorId: profile.id,

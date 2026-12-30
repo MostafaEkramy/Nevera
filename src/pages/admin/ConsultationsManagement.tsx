@@ -1,3 +1,4 @@
+import { auditedWrite } from '@/services/audit';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, CalendarDays, ChevronRight, CircleCheck, Clock3, FileClock, Search, Stethoscope, Trash2, UserRound } from 'lucide-react';
@@ -53,6 +54,16 @@ function SessionStatus({ session, summary = false }: { session: Consultation; su
 function SessionRecord({ session, onDelete }: { session: Consultation; onDelete: () => void }) {
   const { t } = useTranslation();
   const { language } = useLanguage();
+  const logged = useRef('');
+  useEffect(() => {
+    if (logged.current === session.id) return;
+    logged.current = session.id;
+    // Log the selected record only, without copying its medical contents.
+    void auditedWrite('intake.read', session.id, () => {}).catch(() => {
+      logged.current = '';
+      toast.error(t('common.errorMessage'));
+    });
+  }, [session.id, t]);
   const intake = session.customerIntake;
   const report = session.pharmacistReport;
   const showReport = report || session.status === 'ended' || filters.active(session);

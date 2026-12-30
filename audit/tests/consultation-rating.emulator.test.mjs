@@ -29,7 +29,7 @@ after(async () => {
 const denied = promise => assert.rejects(promise, { code: 'permission-denied' });
 
 test('only one patient rating survives concurrent submissions and a separate pharmacist report', async () => {
-  const customerId = randomUUID(), pharmacistId = randomUUID(), id = randomUUID();
+  const customerId = randomUUID(), pharmacistId = randomUUID(), id = randomUUID().replaceAll('-', '').slice(0, 20);
   const patient = client(customerId), otherTab = client(customerId), pharmacist = client(pharmacistId);
   const admin = client(randomUUID(), { admin: true });
   for (const [db, uid, role] of [[patient, customerId, 'customer'], [pharmacist, pharmacistId, 'pharmacist']]) {
@@ -49,8 +49,11 @@ test('only one patient rating survives concurrent submissions and a separate pha
   await denied(setDoc(ref(patient), { ...pending, patientRating: 5 }));
   const request = writeBatch(patient);
   request.set(ref(patient), pending);
+  request.set(doc(patient, 'consultationLimits', customerId), {
+    sessionId: id, at: serverTimestamp(), t1: null, t2: null, t3: null, t4: null,
+  });
   request.set(doc(patient, 'consultationPrivateData', id), {
-    consultationId: id, customerId, createdAt: serverTimestamp(),
+    consultationId: id, customerId, consentVersion: 1, createdAt: serverTimestamp(),
     customerIntake: { name: 'Sample Patient', age: 29, problem: 'Test intake' },
     customerSkinSummary: { skinType: 'normal', skinConcerns: [], allergies: [] },
   });

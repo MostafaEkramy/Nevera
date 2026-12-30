@@ -1,10 +1,11 @@
+import { auditedWrite, logAdminAction } from './audit';
+import { toOrder } from './orders';
 import { invalidateCatalog } from './catalogCache';
 import {
   collection,
   doc,
   getDocs,
   updateDoc,
-  deleteDoc,
   setDoc,
   query,
   where,
@@ -53,10 +54,7 @@ export async function getAdminDashboardStats(): Promise<AdminDashboardStats> {
       getDocs(query(collection(db, 'orders'), orderBy('createdAt', 'desc'), limit(5))),
     ]);
 
-    const recentOrders = recentOrdersSnap.docs.map((d) => ({
-      id: d.id,
-      ...(d.data() as Omit<Order, 'id'>),
-    }));
+    const recentOrders = recentOrdersSnap.docs.map(toOrder);
 
     return {
       totalCustomers: customersCount.data().count,
@@ -68,7 +66,7 @@ export async function getAdminDashboardStats(): Promise<AdminDashboardStats> {
       recentOrders,
     };
   } catch (err) {
-    console.error('Error fetching admin dashboard stats:', err);
+    if (import.meta.env.DEV) console.error('Error fetching admin dashboard stats:', err);
     return {
       totalCustomers: 0,
       totalPharmacists: 0,
@@ -90,7 +88,7 @@ export async function getAdminUsers(roleFilter?: string): Promise<User[]> {
     const snap = await getDocs(q);
     return snap.docs.map((d) => ({ ...d.data(), uid: d.id }) as User);
   } catch (err) {
-    console.error('Error fetching admin users:', err);
+    if (import.meta.env.DEV) console.error('Error fetching admin users:', err);
     return [];
   }
 }
@@ -99,6 +97,7 @@ export async function updateUserDisabledStatus(uid: string, disabled: boolean): 
   const identity = doc(db, 'users', uid);
   await runTransaction(db, async tx => {
     assertManageable(uid, (await tx.get(identity)).data());
+    logAdminAction(tx, 'account.status', uid);
     tx.update(identity, { disabled, updatedAt: serverTimestamp() });
   });
 }
@@ -120,6 +119,7 @@ export async function updateAdminUser(
     if ((existing?.role === 'doctor') !== (data.role === 'doctor')) throw new Error('Doctor account mismatch');
     const profile = doc(db, 'pharmacistProfiles', uid);
     const current = data.role === 'pharmacist' ? await transaction.get(profile) : undefined;
+    logAdminAction(transaction, existing?.role !== data.role ? 'account.role' : 'account.status', uid);
     transaction.update(identity, {
       displayName: data.displayName.trim(),
       phone: westernDigits(data.phone.trim()),
@@ -181,6 +181,7 @@ export async function deleteAdminUser(uid: string): Promise<void> {
     tx.delete(doc(db, 'customerProfiles', uid));
     tx.delete(doc(db, 'pharmacistProfiles', uid));
     tx.delete(identity);
+    logAdminAction(tx, 'account.delete', uid);
   });
 }
 
@@ -314,6 +315,7 @@ export async function removeDoctor(id: string): Promise<void> {
       tx.delete(mapping);
     }
     tx.delete(doc(db, 'doctors', id));
+    logAdminAction(tx, 'doctor.delete', id);
   });
 }
 
@@ -332,27 +334,27 @@ export async function updateDoctorAppointmentStatus(
 }
 
 export async function approvePharmacist(userId: string): Promise<void> {
-  await updateDoc(doc(db, 'pharmacistProfiles', userId), {
+  await auditedWrite('pharmacist.review', userId, batch => batch.update(doc(db, 'pharmacistProfiles', userId), {
     status: 'approved',
     approvedAt: new Date().toISOString(),
     availability: 'offline',
     updatedAt: serverTimestamp(),
-  });
+  }));
 }
 
 export async function rejectPharmacist(userId: string, reason: string): Promise<void> {
-  await updateDoc(doc(db, 'pharmacistProfiles', userId), {
+  await auditedWrite('pharmacist.review', userId, batch => batch.update(doc(db, 'pharmacistProfiles', userId), {
     status: 'rejected',
     rejectedReason: reason,
     updatedAt: serverTimestamp(),
-  });
+  }));
 }
 
 export async function suspendPharmacist(userId: string): Promise<void> {
-  await updateDoc(doc(db, 'pharmacistProfiles', userId), {
+  await auditedWrite('pharmacist.review', userId, batch => batch.update(doc(db, 'pharmacistProfiles', userId), {
     status: 'suspended',
     updatedAt: serverTimestamp(),
-  });
+  }));
 }
 
 export async function createCategory(category: Omit<Category, 'id'>): Promise<string> {
@@ -375,7 +377,7 @@ export async function updateCategory(id: string, data: Partial<Category>): Promi
 }
 
 export async function deleteCategory(id: string): Promise<void> {
-  await deleteDoc(doc(db, 'categories', id));
+  await auditedWrite('category.delete', id, batch => batch.delete(doc(db, 'categories', id)));
   invalidateCatalog();
 }
 
@@ -399,7 +401,7 @@ export async function updateBrand(id: string, data: Partial<Brand>): Promise<voi
 }
 
 export async function deleteBrand(id: string): Promise<void> {
-  await deleteDoc(doc(db, 'brands', id));
+  await auditedWrite('brand.delete', id, batch => batch.delete(doc(db, 'brands', id)));
   invalidateCatalog();
 }
 

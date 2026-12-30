@@ -4,7 +4,6 @@ import { Truck, CheckCircle2 } from 'lucide-react';
 import type { DeliveryInfo } from '@/types';
 import Input from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
-import { validatePhone } from '@/utils/helpers';
 
 export interface CheckoutFormProps {
   onSubmit: (info: DeliveryInfo) => Promise<void>;
@@ -33,7 +32,7 @@ export const CheckoutForm: React.FC<CheckoutFormProps> = ({ onSubmit, loading = 
     }
     if (!formData.phone.trim()) {
       newErrors.phone = t('validation.required');
-    } else if (!validatePhone(formData.phone)) {
+    } else if (!/^\+?[\d ()-]+$/.test(formData.phone.trim()) || !/^\d{8,15}$/.test(formData.phone.replace(/\D/g, ''))) {
       newErrors.phone = t('validation.phoneInvalid');
     }
     if (!formData.address.trim()) {
@@ -84,7 +83,7 @@ export const CheckoutForm: React.FC<CheckoutFormProps> = ({ onSubmit, loading = 
         <Input
           label={t('checkout.fullName')}
           required
-          value={formData.fullName}
+          maxLength={120} value={formData.fullName}
           onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
           error={errors.fullName}
           placeholder={t('checkout.fullName')}
@@ -94,7 +93,7 @@ export const CheckoutForm: React.FC<CheckoutFormProps> = ({ onSubmit, loading = 
           label={t('checkout.phone')}
           required
           type="tel"
-          value={formData.phone}
+          maxLength={32} value={formData.phone}
           onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
           error={errors.phone}
           placeholder="+20 10 1234 5678"
@@ -106,7 +105,7 @@ export const CheckoutForm: React.FC<CheckoutFormProps> = ({ onSubmit, loading = 
           <Input
             label={t('checkout.address')}
             required
-            value={formData.address}
+            maxLength={500} value={formData.address}
             onChange={(e) => setFormData({ ...formData, address: e.target.value })}
             error={errors.address}
             placeholder={t('shopDetail.address')}
@@ -116,7 +115,7 @@ export const CheckoutForm: React.FC<CheckoutFormProps> = ({ onSubmit, loading = 
         <Input
           label={t('checkout.city')}
           required
-          value={formData.city}
+          maxLength={100} value={formData.city}
           onChange={(e) => setFormData({ ...formData, city: e.target.value })}
           error={errors.city}
           placeholder={t('checkout.city')}
@@ -127,7 +126,7 @@ export const CheckoutForm: React.FC<CheckoutFormProps> = ({ onSubmit, loading = 
         label={t('checkout.notes')}
         multiline
         rows={3}
-        value={formData.notes}
+        maxLength={1000} value={formData.notes}
         onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
         placeholder={t('checkout.notesPlaceholder')}
       />

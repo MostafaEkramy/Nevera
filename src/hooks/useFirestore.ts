@@ -34,8 +34,8 @@ export function useDocument<T = DocumentData>(collectionName: string, docId: str
         setLoading(false);
       },
       (err) => {
-        console.error(`Error in useDocument (${collectionName}/${docId}):`, err);
-        setError(err.message);
+        if (import.meta.env.DEV) console.error(`Error in useDocument (${collectionName}/${docId}):`, err);
+        setError('Request failed');
         setLoading(false);
       }
     );
@@ -65,8 +65,8 @@ export function useCollection<T = DocumentData>(
         setLoading(false);
       },
       (err) => {
-        console.error(`Error in useCollection (${collectionName}):`, err);
-        setError(err.message);
+        if (import.meta.env.DEV) console.error(`Error in useCollection (${collectionName}):`, err);
+        setError('Request failed');
         setLoading(false);
       }
     );

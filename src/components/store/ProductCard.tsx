@@ -1,11 +1,12 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ShoppingBag, Eye } from 'lucide-react';
+import { ShoppingBag, Eye, ImageOff } from 'lucide-react';
 import type { Product } from '@/types';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useCart } from '@/contexts/CartContext';
 import { formatPrice } from '@/utils/helpers';
+import { safeImageSrc } from '@/utils/safeImage';
 import { recoverProductImage } from '@/services/products';
 import Button from '@/components/ui/Button';
 
@@ -27,11 +28,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, className, ta
 
   const isOutOfStock = product.stock <= 0;
   const isLowStock = product.stock > 0 && product.stock <= 5;
-  const hasDiscount = product.originalPrice && product.originalPrice > product.price;
+  const hasDiscount = product.originalPrice > product.price;
 
   const displayName = isRTL && product.nameAr ? product.nameAr : product.name;
   const displayDesc = isRTL && product.descriptionAr ? product.descriptionAr : product.description;
-  const mainImage = product.images?.[0] || 'https://images.unsplash.com/photo-1620916566398-39f1143ab7be?w=800&auto=format&fit=crop&q=80';
+  const mainImage = safeImageSrc(product.images?.[0]);
+  const to = '/store/' + encodeURIComponent(product.id);
 
   return (
     <div
@@ -40,15 +42,15 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, className, ta
       }`}
     >
       {/* Product Image Area */}
-      <Link tabIndex={tabIndex} to={`/store/${product.id}`} className="group/photo relative w-full aspect-square overflow-hidden bg-stone-100 dark:bg-stone-900 block">
-        <img
+      <Link tabIndex={tabIndex} to={to} aria-label={displayName} className="group/photo relative w-full aspect-square overflow-hidden bg-stone-100 dark:bg-stone-900 grid place-items-center focus-visible:-outline-offset-4">
+        {mainImage ? <img
           src={mainImage}
           onError={event => void recoverProductImage(event.currentTarget, product.id)}
           width={600} height={600} decoding="async"
           alt={displayName}
           className="w-full h-full object-cover object-center group-hover/product:scale-105 transition-transform duration-500"
           loading="lazy"
-        />
+        /> : <ImageOff className="size-8 text-[var(--text-muted)]" aria-hidden="true" />}
 
         {/* Badges Overlay */}
         <div className="absolute top-3 start-3 flex flex-col gap-1.5 z-10">
@@ -71,7 +73,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, className, ta
               {t('store.outOfStock')}
             </span>
           ) : isLowStock ? (
-            <span className="px-2 py-0.5 rounded-full bg-amber-500/90 text-white text-[10px] font-medium backdrop-blur-sm">
+            <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-950 text-[10px] font-medium">
               {t('store.lowStock')}
             </span>
           ) : null}
@@ -91,7 +93,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, className, ta
         <div className="flex flex-col gap-1.5">
           <Link
             tabIndex={tabIndex}
-            to={`/store/${product.id}`}
+            to={to}
             className="font-serif text-base font-semibold text-[var(--text-primary)] hover:text-burgundy-primary transition-colors line-clamp-1"
           >
             {displayName}
@@ -125,7 +127,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, className, ta
               addItem(product, 1);
             }}
             icon={ShoppingBag}
-            className="shrink-0 whitespace-nowrap px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-medium"
+            className="min-h-11 shrink-0 whitespace-nowrap px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-medium"
           >
             {isOutOfStock ? t('store.outOfStock') : t('store.addToCart')}
           </Button>

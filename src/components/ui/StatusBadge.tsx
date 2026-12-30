@@ -10,7 +10,7 @@ export interface StatusBadgeProps {
 }
 
 export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, size = 'md', className }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   const getVariant = (): BadgeProps['variant'] => {
     switch (status) {
@@ -40,18 +40,15 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, size = 'md', c
   const getLabel = () => {
     // Check order statuses
     const orderKey = `orderStatuses.${status}`;
-    const orderTranslation = t(orderKey);
-    if (orderTranslation !== orderKey) return orderTranslation;
+    if (i18n.exists(orderKey)) return t(orderKey);
 
     // Check consultation statuses
     const consultKey = `consultation.queue.${status}`;
-    const consultTranslation = t(consultKey);
-    if (consultTranslation !== consultKey) return consultTranslation;
+    if (i18n.exists(consultKey)) return t(consultKey);
 
     // Check pharmacist statuses
     const pharmKey = `admin.pharmacists.${status}`;
-    const pharmTranslation = t(pharmKey);
-    if (pharmTranslation !== pharmKey) return pharmTranslation;
+    if (i18n.exists(pharmKey)) return t(pharmKey);
 
     return status;
   };

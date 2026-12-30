@@ -1,93 +1,36 @@
-import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowRight, ShoppingBag, Sparkles } from 'lucide-react';
+import { ArrowRight, ShoppingBag } from 'lucide-react';
 import type { Product } from '@/types';
-import { homeProducts } from '@/services/catalog';
 import ProductCarousel from './ProductCarousel';
-import Button from '@/components/ui/Button';
 import { useCart } from '@/contexts/CartContext';
 
-export const FeaturedProducts: React.FC = () => {
+export function FeaturedProducts({ products }: { products: Product[] }) {
   const { t } = useTranslation();
   const { itemCount } = useCart();
-  const [products, setProducts] = useState<Product[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let active = true;
-    homeProducts()
-      .then(items => { if (active) setProducts(items); })
-      .catch(() => { if (active) setProducts([]); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, []);
 
   return (
-    <section className="py-20 sm:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 mb-10 text-start">
-        <div className="space-y-2.5">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-burgundy-primary/10 dark:bg-burgundy-rose/15 text-burgundy-primary dark:text-burgundy-rose text-[11px] font-bold uppercase tracking-[0.18em]">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>{t('storefront.collection')}</span>
-          </div>
-          <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold text-[var(--text-primary)] tracking-tight">
-            {t('home.features.premiumProducts.title')}
-          </h2>
-          <p className="text-sm text-[var(--text-muted)] max-w-xl">
-            {t('home.features.premiumProducts.desc')}
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3 shrink-0 flex-wrap">
+    <section>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4 text-start">
+        <h2 className="font-serif text-3xl font-bold text-[var(--text-primary)] sm:text-4xl">
+          {t('home.features.premiumProducts.title')}
+        </h2>
+        <div className="flex flex-wrap items-center gap-3">
           {itemCount > 0 && (
-            <Link to="/cart">
-              <Button
-                variant="secondary"
-                icon={ShoppingBag}
-                className="rounded-full px-5"
-              >
-                {t('nav.cart')} ({itemCount})
-              </Button>
+            <Link to="/cart" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--bg-muted)] px-4 text-sm font-semibold text-burgundy-primary hover:bg-blush">
+              <ShoppingBag className="size-4" aria-hidden="true" />
+              {t('nav.cart')} ({itemCount})
             </Link>
           )}
-
-          <Link to="/store">
-            <Button
-              variant="outline"
-              icon={ArrowRight}
-              iconPosition="end"
-              className="rounded-full px-6 border-burgundy-primary/30 hover:border-burgundy-primary"
-            >
-              {t('common.viewAll')}
-            </Button>
+          <Link to="/store" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-burgundy-primary/30 px-4 text-sm font-semibold text-burgundy-primary hover:border-burgundy-primary">
+            {t('common.viewAll')}
+            <ArrowRight className="rtl-flip size-4" aria-hidden="true" />
           </Link>
         </div>
       </div>
-
-      {loading ? (
-        <div className="flex gap-6 overflow-hidden">
-          {[...Array(4)].map((_, idx) => (
-            <div
-              key={idx}
-              className="min-w-[265px] sm:min-w-[285px] flex-1 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 flex flex-col gap-4"
-            >
-              <div className="w-full aspect-square rounded-xl skeleton" />
-              <div className="h-5 w-3/4 rounded skeleton" />
-              <div className="h-3 w-full rounded skeleton" />
-              <div className="h-10 w-full rounded-xl skeleton mt-2" />
-            </div>
-          ))}
-        </div>
-      ) : products.length === 0 ? (
-        <div className="py-14 text-center rounded-3xl border border-dashed border-[var(--border-color)] bg-[var(--bg-surface)]/50">
-          <p className="text-sm text-[var(--text-muted)]">{t('store.noProducts')}</p>
-        </div>
-      ) : (
-        <ProductCarousel products={products} />
-      )}
+      <ProductCarousel products={products} />
     </section>
   );
-};
+}
 
 export default FeaturedProducts;

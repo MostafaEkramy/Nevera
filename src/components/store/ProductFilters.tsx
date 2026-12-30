@@ -1,144 +1,70 @@
-import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { Filter, RotateCcw } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import NumericInput from '@/components/ui/NumericInput';
 import type { Category, Brand } from '@/types';
+import type { PriceRange } from '@/services/catalog';
 import { useLanguage } from '@/contexts/LanguageContext';
 
-export interface ProductFiltersProps {
+interface ProductFiltersProps {
   categories: Category[];
   brands: Brand[];
   selectedCategory: string;
   selectedBrand: string;
   minPrice: string;
   maxPrice: string;
+  range?: PriceRange | null;
   onCategoryChange: (catId: string) => void;
   onBrandChange: (brandId: string) => void;
   onMinPriceChange: (val: string) => void;
   onMaxPriceChange: (val: string) => void;
   onResetFilters: () => void;
-  className?: string;
 }
 
-export const ProductFilters: React.FC<ProductFiltersProps> = ({
-  categories,
-  brands,
-  selectedCategory,
-  selectedBrand,
-  minPrice,
-  maxPrice,
-  onCategoryChange,
-  onBrandChange,
-  onMinPriceChange,
-  onMaxPriceChange,
-  onResetFilters,
-  className,
-}) => {
+export default function ProductFilters({
+  categories, brands, selectedCategory, selectedBrand, minPrice, maxPrice, range,
+  onCategoryChange, onBrandChange, onMinPriceChange, onMaxPriceChange, onResetFilters,
+}: ProductFiltersProps) {
   const { t } = useTranslation();
   const { isRTL } = useLanguage();
+  const fields = [
+    { options: categories, label: t('store.categories'), all: t('store.allCategories'), value: selectedCategory, change: onCategoryChange },
+    { options: brands, label: t('store.brands'), all: t('store.allBrands'), value: selectedBrand, change: onBrandChange },
+  ];
 
   return (
-    <div
-      className={`rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 flex flex-col gap-6 text-start ${
-        className || ''
-      }`}
-    >
-      <div className="flex items-center justify-between pb-3 border-b border-[var(--border-subtle)]">
-        <div className="flex items-center gap-2 text-burgundy-primary dark:text-cream">
-          <Filter className="w-4 h-4" />
-          <h3 className="font-serif text-base font-semibold">{t('store.filters')}</h3>
-        </div>
-        <button
-          onClick={onResetFilters}
-          className="text-xs text-[var(--text-muted)] hover:text-burgundy-primary flex items-center gap-1 transition-colors"
-        >
-          <RotateCcw className="w-3 h-3" />
-          <span>{t('store.clearFilters')}</span>
-        </button>
-      </div>
+    <div className="flex min-w-0 flex-col gap-5 text-start">
+      {fields.map(({ options, label, all, value, change }) => options.length > 0 && (
+        <label key={label} className="flex min-w-0 flex-col gap-2 text-sm font-semibold text-[var(--text-secondary)]">
+          {label}
+          <select value={value} onChange={event => change(event.target.value)}
+            className="h-11 w-full min-w-0 rounded-xl border bg-[var(--bg-surface)] px-2 text-sm font-normal">
+            <option value="">{all}</option>
+            {options.map(option => (
+              <option key={option.id} value={option.id}>
+                {isRTL && option.nameAr ? option.nameAr : option.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      ))}
 
-      {/* Categories Filter */}
-      <div className="flex flex-col gap-3">
-        <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
-          {t('store.categories')}
-        </h4>
-        <div className="flex flex-col gap-1.5 max-h-52 overflow-y-auto pe-1">
-          <button
-            onClick={() => onCategoryChange('')}
-            className={`text-xs py-1.5 px-2.5 rounded-lg text-start transition-colors ${
-              !selectedCategory
-                ? 'bg-burgundy-primary text-white font-medium'
-                : 'text-[var(--text-secondary)] hover:bg-stone-100 dark:hover:bg-stone-800'
-            }`}
-          >
-            {t('store.allCategories')}
-          </button>
-          {categories.map((cat) => {
-            const isSelected = selectedCategory === cat.id;
-            return (
-              <button
-                key={cat.id}
-                onClick={() => onCategoryChange(cat.id)}
-                className={`text-xs py-1.5 px-2.5 rounded-lg text-start transition-colors ${
-                  isSelected
-                    ? 'bg-burgundy-primary text-white font-medium'
-                    : 'text-[var(--text-secondary)] hover:bg-stone-100 dark:hover:bg-stone-800'
-                }`}
-              >
-                {isRTL && cat.nameAr ? cat.nameAr : cat.name}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      {range && (
+        <fieldset className="min-w-0">
+          <legend className="mb-2 text-sm font-semibold text-[var(--text-secondary)]">
+            {t('store.priceRange')} ({isRTL ? 'ج.م' : 'EGP'})
+          </legend>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+            <NumericInput label={t('store.minPrice')} value={minPrice} placeholder={String(range.min)} onChange={onMinPriceChange} />
+            <NumericInput label={t('store.maxPrice')} value={maxPrice} placeholder={String(range.max)} onChange={onMaxPriceChange} />
+          </div>
+        </fieldset>
+      )}
 
-      {/* Brands Filter */}
-      <div className="flex flex-col gap-3">
-        <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
-          {t('store.brands')}
-        </h4>
-        <div className="flex flex-col gap-1.5 max-h-48 overflow-y-auto pe-1">
-          <button
-            onClick={() => onBrandChange('')}
-            className={`text-xs py-1.5 px-2.5 rounded-lg text-start transition-colors ${
-              !selectedBrand
-                ? 'bg-burgundy-primary text-white font-medium'
-                : 'text-[var(--text-secondary)] hover:bg-stone-100 dark:hover:bg-stone-800'
-            }`}
-          >
-            {t('store.allBrands')}
-          </button>
-          {brands.map((brand) => {
-            const isSelected = selectedBrand === brand.id;
-            return (
-              <button
-                key={brand.id}
-                onClick={() => onBrandChange(brand.id)}
-                className={`text-xs py-1.5 px-2.5 rounded-lg text-start transition-colors ${
-                  isSelected
-                    ? 'bg-burgundy-primary text-white font-medium'
-                    : 'text-[var(--text-secondary)] hover:bg-stone-100 dark:hover:bg-stone-800'
-                }`}
-              >
-                {isRTL && brand.nameAr ? brand.nameAr : brand.name}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Price Range Filter */}
-      <div className="flex flex-col gap-3">
-        <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
-          {t('store.priceRange')}
-        </h4>
-        <div className="grid grid-cols-2 gap-2">
-          <NumericInput label={t('store.minPrice')} value={minPrice} onChange={onMinPriceChange} />
-          <NumericInput label={t('store.maxPrice')} value={maxPrice} onChange={onMaxPriceChange} />
-        </div>
-      </div>
+      <button type="button" onClick={onResetFilters}
+        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[var(--bg-muted)] px-3 text-sm font-medium text-burgundy-primary hover:bg-blush">
+        <RotateCcw className="size-4 rtl-flip" aria-hidden="true" />
+        {t('store.clearFilters')}
+      </button>
     </div>
   );
-};
-
-export default ProductFilters;
+}

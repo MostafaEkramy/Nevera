@@ -7,7 +7,6 @@ import {
   Package,
   ShoppingCart,
   Clock,
-  Sparkles,
   ArrowRight,
   TrendingUp,
 } from 'lucide-react';
@@ -37,6 +36,8 @@ export const AdminDashboard: React.FC = () => {
       .then(setStats)
       .finally(() => setLoading(false));
   }, []);
+
+  if (loading) return <p role="status">{t('common.loading')}</p>;
 
   return (
     <div className="flex flex-col gap-8 text-start">

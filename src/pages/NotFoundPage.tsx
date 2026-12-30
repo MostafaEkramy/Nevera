@@ -5,13 +5,13 @@ import { useTranslation } from 'react-i18next';
 export const NotFoundPage: React.FC = () => {
   const { t } = useTranslation();
   return (
-    <div className="min-h-[75vh] flex items-center justify-center p-6 text-center">
-      <div className="max-w-md w-full p-8 sm:p-10 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xl flex flex-col items-center gap-4">
-        <span className="font-serif text-7xl font-extrabold text-burgundy-primary/20 dark:text-cream/20">
+    <div className="min-h-[65vh] flex items-center justify-center px-4 py-10 text-center">
+      <div className="max-w-md w-full p-6 sm:p-10 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-sm flex flex-col items-center gap-4">
+        <span dir="ltr" className="font-serif text-6xl font-extrabold text-burgundy-primary dark:text-cream">
           404
         </span>
 
-        <h1 className="font-serif text-2xl font-bold text-[var(--text-primary)] -mt-4">
+        <h1 className="font-serif text-2xl font-bold text-[var(--text-primary)]">
           {t('shopUI.missing')}
         </h1>
 

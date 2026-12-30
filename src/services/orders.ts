@@ -1,198 +1,100 @@
+import { collection, doc, getDocFromServer, getDocsFromServer, query, where, orderBy, runTransaction, serverTimestamp, Timestamp, type DocumentSnapshot } from 'firebase/firestore';
+import { auth, db } from './firebase';
+import { appCheckHeaders } from './appCheck';
+import { logAdminAction } from './audit';
 import { invalidateCatalog } from './catalogCache';
-import {
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  updateDoc,
-  runTransaction,
-  query,
-  where,
-  orderBy,
-  serverTimestamp,
-} from 'firebase/firestore';
-import { db } from './firebase';
-import type { Order, OrderStatus, CartItem, DeliveryInfo, OrderItem } from '@/types';
-import { generateOrderNumber } from '@/utils/helpers';
+import type { Order, OrderStatus, CartItem, DeliveryInfo } from '@/types';
 
-/**
- * ORDER MANAGEMENT SERVICE
- *
- * Uses a Firestore transaction to atomically verify product availability,
- * compute prices from trusted Firestore product records, decrement stock,
- * and persist the order.
- *
- * Security Note:
- * In commercial production, order creation and stock reservation must run
- * inside a trusted backend / Cloud Function using the Admin SDK so clients
- * cannot write to product stock or craft order totals.
- */
-export async function createOrder(
-  userId: string,
-  items: CartItem[],
-  customerInfo: DeliveryInfo
-): Promise<string> {
-  if (!items || items.length === 0) {
-    throw new Error('Cart is empty');
-  }
+export const nextStatuses: Record<OrderStatus, OrderStatus[]> = {
+  pending: ['confirmed', 'cancelled'],
+  confirmed: ['processing', 'cancelled'],
+  processing: ['shipped', 'cancelled'],
+  shipped: ['delivered', 'cancelled'],
+  delivered: [],
+  cancelled: [],
+};
 
-  if (
-    !customerInfo.fullName?.trim() ||
-    !customerInfo.phone?.trim() ||
-    !customerInfo.address?.trim() ||
-    !customerInfo.city?.trim()
-  ) {
-    throw new Error('Complete delivery details are required');
-  }
+// Retain a retry identifier, never the delivery address or token, through a reload.
+const attempts = new Map<string, string>();
+export async function createOrder(userId: string, items: CartItem[], customerInfo: DeliveryInfo): Promise<string> {
+  const user = auth.currentUser;
+  if (!user || user.uid !== userId || !items.length) throw new Error('checkout');
+  const lines = items.map(({ product, quantity }) => ({ id: product.id, quantity, expectedPrice: product.price }));
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([userId, lines, customerInfo])));
+  const key = 'nevera:checkout:' + Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('');
+  let requestId = attempts.get(key);
+  try { requestId ??= sessionStorage.getItem(key) ?? undefined; } catch { /* private browser */ }
+  requestId ??= crypto.randomUUID();
+  attempts.set(key, requestId);
+  try { sessionStorage.setItem(key, requestId); } catch { /* retain in memory */ }
 
-  // Merge duplicate product lines and validate positive integer quantities
-  const quantityByProductId = new Map<string, number>();
-  for (const item of items) {
-    const qty = Number(item.quantity);
-    if (!Number.isInteger(qty) || qty < 1) {
-      throw new Error(`Invalid quantity for "${item.product.name}"`);
-    }
-    quantityByProductId.set(
-      item.product.id,
-      (quantityByProductId.get(item.product.id) || 0) + qty
-    );
-  }
-
-  const orderRef = doc(collection(db, 'orders'));
-  const orderNumber = generateOrderNumber();
-  const now = new Date().toISOString();
-
-  await runTransaction(db, async (tx) => {
-    const productIds = Array.from(quantityByProductId.keys());
-    const productRefs = productIds.map((id) => doc(db, 'products', id));
-
-    // All reads must happen before any writes in a Firestore transaction
-    const productSnaps = await Promise.all(productRefs.map((ref) => tx.get(ref)));
-
-    const validatedItems: OrderItem[] = [];
-    let calculatedSubtotal = 0;
-
-    for (let i = 0; i < productIds.length; i++) {
-      const productId = productIds[i];
-      const requestedQty = quantityByProductId.get(productId)!;
-      const productSnap = productSnaps[i];
-
-      if (!productSnap.exists()) {
-        throw new Error(`Product "${productId}" is no longer available in store`);
-      }
-
-      const pData = productSnap.data();
-      if (pData.active === false) {
-        throw new Error(`Product "${pData.name}" is currently unavailable`);
-      }
-
-      const currentStock = Number(pData.stock ?? 0);
-      if (currentStock < requestedQty) {
-        throw new Error(
-          `Insufficient stock for "${pData.name}". Available: ${currentStock}, requested: ${requestedQty}`
-        );
-      }
-
-      const unitPrice = Number(pData.price);
-      if (!Number.isFinite(unitPrice) || unitPrice <= 0) {
-        throw new Error(`Invalid price record for "${pData.name}"`);
-      }
-
-      validatedItems.push({
-        productId,
-        productName: pData.name || '',
-        productNameAr: pData.nameAr || '',
-        productImage: pData.thumbnail || pData.images?.[0] || '',
-        price: unitPrice,
-        quantity: requestedQty,
-      });
-
-      calculatedSubtotal += unitPrice * requestedQty;
-
-      // Atomically decrement stock inside the same transaction
-      tx.update(productRefs[i], {
-        stock: currentStock - requestedQty,
-        updatedAt: serverTimestamp(),
-      });
-    }
-
-    const newOrder: Order = {
-      id: orderRef.id,
-      userId,
-      items: validatedItems,
-      status: 'pending',
-      customerInfo: {
-        fullName: customerInfo.fullName.trim(),
-        phone: customerInfo.phone.trim(),
-        address: customerInfo.address.trim(),
-        city: customerInfo.city.trim(),
-        notes: customerInfo.notes?.trim() || '',
-      },
-      subtotal: calculatedSubtotal,
-      total: calculatedSubtotal,
-      notes: customerInfo.notes?.trim() || '',
-      createdAt: now,
-      updatedAt: now,
-    };
-
-    tx.set(orderRef, {
-      ...newOrder,
-      orderNumber,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+  const response = await fetch('/api/checkout', {
+    method: 'POST', cache: 'no-store', mode: 'same-origin', credentials: 'omit', redirect: 'error',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await user.getIdToken(), ...await appCheckHeaders() },
+    body: JSON.stringify({ requestId, lines, customerInfo }),
+    signal: AbortSignal.timeout(20000),
   });
-
+  if (response.status === 409) invalidateCatalog();
+  if (!response.ok) throw new Error(response.status === 409 ? 'changed' : response.status === 429 ? 'limited' : 'checkout');
+  const { id } = await response.json();
+  if (typeof id !== 'string' || !/^[a-f0-9]{40}$/.test(id)) throw new Error('checkout');
+  attempts.delete(key);
+  try { sessionStorage.removeItem(key); } catch { /* private browser */ }
   invalidateCatalog();
-  return orderRef.id;
+  return id;
+}
+
+export function toOrder(snap: DocumentSnapshot): Order {
+  const data = snap.data()!;
+  const iso = (v: unknown) => v instanceof Timestamp ? v.toDate().toISOString() : String(v ?? '');
+  return { ...data, id: snap.id, createdAt: iso(data.createdAt), updatedAt: iso(data.updatedAt) } as Order;
 }
 
 export async function getUserOrders(userId: string): Promise<Order[]> {
-  try {
-    const q = query(
-      collection(db, 'orders'),
-      where('userId', '==', userId)
-    );
-    const snap = await getDocs(q);
-    return snap.docs
-      .map((d) => ({ id: d.id, ...(d.data() as Omit<Order, 'id'>) }))
-      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-  } catch (err) {
-    console.error('Error fetching user orders from Firestore:', err);
-    return [];
-  }
+  const snap = await getDocsFromServer(query(collection(db, 'orders'), where('userId', '==', userId)));
+  return snap.docs.map(toOrder).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
 export async function getOrder(orderId: string): Promise<Order | null> {
-  try {
-    const snap = await getDoc(doc(db, 'orders', orderId));
-    if (snap.exists()) {
-      return { id: snap.id, ...(snap.data() as Omit<Order, 'id'>) };
-    }
-  } catch (err) {
-    console.error('Error getting order:', err);
-  }
-  return null;
+  if (!orderId || orderId.includes('/')) return null;
+  const snap = await getDocFromServer(doc(db, 'orders', orderId));
+  return snap.exists() ? toOrder(snap) : null;
 }
 
 export async function getAllOrders(statusFilter?: OrderStatus): Promise<Order[]> {
-  try {
-    let q = query(collection(db, 'orders'), orderBy('createdAt', 'desc'));
-    if (statusFilter) {
-      q = query(collection(db, 'orders'), where('status', '==', statusFilter));
-    }
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Order, 'id'>) }));
-  } catch (err) {
-    console.error('Error getting all orders:', err);
-    return [];
-  }
+  const orders = collection(db, 'orders');
+  const snap = await getDocsFromServer(query(orders, statusFilter ? where('status', '==', statusFilter) : orderBy('createdAt', 'desc')));
+  return snap.docs.map(toOrder).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
-export async function updateOrderStatus(orderId: string, status: OrderStatus): Promise<void> {
-  const docRef = doc(db, 'orders', orderId);
-  await updateDoc(docRef, {
-    status,
-    updatedAt: serverTimestamp(),
+export async function updateOrderStatus(orderId: string, status: OrderStatus, expected?: OrderStatus): Promise<void> {
+  const ref = doc(db, 'orders', orderId);
+  await runTransaction(db, async tx => {
+    const current = (await tx.get(ref)).data()?.status as OrderStatus;
+    if ((expected && expected !== current) || !nextStatuses[current]?.includes(status)) throw new Error('changed');
+    tx.update(ref, { status, updatedAt: serverTimestamp() });
+    logAdminAction(tx, 'order.status', orderId, status);
+  });
+}
+
+// Deleting a record never implies a refund, a shipment recall or a stock adjustment.
+export async function deleteOrder(order: Order): Promise<'deleted' | 'missing' | 'changed'> {
+  if (!order.id || order.id.includes('/')) throw new Error('Invalid order identifier');
+  const ref = doc(db, 'orders', order.id);
+  return runTransaction<'deleted' | 'missing' | 'changed'>(db, async tx => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) return 'missing';
+    const current = toOrder(snap);
+    if (current.userId !== order.userId || current.status !== order.status || current.total !== order.total ||
+        current.createdAt !== order.createdAt || current.updatedAt !== order.updatedAt) return 'changed';
+    tx.delete(ref);
+    logAdminAction(tx, 'order.delete', order.id);
+    return 'deleted';
+  }).catch(async error => {
+    // Rules can reject the second immutable event before Firestore retries a
+    // simultaneous delete. Only an authorized server read can settle this case.
+    if (error?.code !== 'permission-denied') throw error;
+    if ((await getDocFromServer(ref)).exists()) throw error;
+    return 'missing' as const;
   });
 }

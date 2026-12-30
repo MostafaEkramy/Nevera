@@ -42,17 +42,21 @@ export const InventoryManagement: React.FC = () => {
       return;
     }
     try {
-      await updateStock(id, qty);
+      const previous = products.find(item => item.id === id);
+      if (!previous) return;
+      await updateStock(id, qty, previous.stock);
       toast.success(t('admin.inventory.updated'));
       setProducts((prev) => prev.map((p) => (p.id === id ? { ...p, stock: qty } : p)));
-    } catch {
-      toast.error(t('common.errorMessage'));
+    } catch (error) {
+      toast.error(t(error instanceof Error && error.message === 'changed' ? 'admin.products.stale' : 'common.errorMessage'));
     }
   };
 
   const filtered = products.filter((p) =>
     p.name.toLowerCase().includes(searchTerm.toLowerCase())
   );
+
+  if (loading) return <p role="status">{t('common.loading')}</p>;
 
   return (
     <div className="flex flex-col gap-8 text-start">

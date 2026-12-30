@@ -43,8 +43,8 @@ export const CheckoutPage: React.FC = () => {
       toast.success(t('toast.orderPlaced'), { id: 'order-placed-success' });
       navigate(`/orders/${orderId}`);
     } catch (err: unknown) {
-      console.error('Error placing order:', err);
-      const msg = err instanceof Error ? err.message : t('common.errorMessage');
+      const msg = t(err instanceof Error && err.message === 'changed' ? 'admin.orders.checkoutChanged'
+        : err instanceof Error && err.message === 'limited' ? 'admin.orders.checkoutLimit' : 'admin.orders.checkoutFailed');
       toast.error(msg, { id: 'order-placed-error' });
     } finally {
       submittingRef.current = false;

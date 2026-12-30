@@ -30,6 +30,7 @@ export type PharmacistStatus = 'pending' | 'approved' | 'rejected' | 'suspended'
 
 export interface PharmacistProfile {
   userId: string;
+  verificationMethod?: 'contact';
   universityName?: string;
   licenseNumber?: string;
   specialization: string;
@@ -223,6 +224,8 @@ export interface Consultation {
   customerName: string;
   customerSkinSummary?: CustomerSkinSummary;
   customerIntake?: ConsultationIntake;
+  /** Derived from the private intake. Never include in public queue writes. */
+  reportConsent?: boolean;
   pharmacistReport?: PharmacistConsultationReport;
   patientRating?: number;
   doctorAppointmentId?: string;

@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
-import { doc, getDoc, onSnapshot } from 'firebase/firestore';
+import { doc, getDocFromServer, onSnapshot } from 'firebase/firestore';
 import { auth, db } from '@/services/firebase';
 import {
   registerUser as apiRegister,
@@ -35,8 +35,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [customerProfile, setCustomerProfile] = useState<CustomerProfile | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const registeringRef = useRef(false);
+  const profileVersion = useRef(0);
 
   const fetchProfiles = async (uid: string, fbUser: FirebaseUser | null = auth.currentUser) => {
+    const version = ++profileVersion.current;
+    const current = () => auth.currentUser?.uid === uid && profileVersion.current === version;
     let tokenResult = fbUser ? await fbUser.getIdTokenResult().catch(() => null) : null;
     if (
       fbUser &&
@@ -54,24 +57,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       // Roles in Firestore are display data. Only trusted claims or the verified
       // primary account can grant administrator access.
-      const userSnap = await getDoc(doc(db, 'users', uid));
+      if (!current()) return;
+      const userSnap = await getDocFromServer(doc(db, 'users', uid));
+      if (!current()) return;
 
       if (userSnap.exists()) {
-        const uData = userSnap.data() as User;
+        const uData = { ...userSnap.data(), uid } as User;
         uData.role = isTrustedAdmin ? 'admin' : uData.role === 'admin' ? 'customer' : uData.role;
         setUserProfile(uData);
 
         // 2. Fetch role-specific documents
-        if (uData.role === 'pharmacist') {
-          const pharmSnap = await getDoc(doc(db, 'pharmacistProfiles', uid));
-          if (pharmSnap.exists()) {
-            setPharmacistProfile(pharmSnap.data() as PharmacistProfile);
-          }
-        } else if (uData.role === 'customer') {
-          const custSnap = await getDoc(doc(db, 'customerProfiles', uid));
-          if (custSnap.exists()) {
-            setCustomerProfile(custSnap.data() as CustomerProfile);
-          }
+        if (!uData.disabled && uData.role === 'customer') {
+          const custSnap = await getDocFromServer(doc(db, 'customerProfiles', uid));
+          if (current()) setCustomerProfile(custSnap.exists() ? custSnap.data() as CustomerProfile : null);
         }
       } else {
         if (isTrustedAdmin) {
@@ -90,40 +88,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setUserProfile(null);
         }
       }
-    } catch (err) {
-      console.error('Failed to load user document from Firestore:', err);
-      if (isTrustedAdmin) {
-        setUserProfile({
-          uid,
-          email: fbUser?.email || PRIMARY_ADMIN_EMAIL,
-          displayName: fbUser?.displayName || 'NEVERA Admin',
-          role: 'admin',
-          phone: '',
-          photoURL: '',
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-          disabled: false,
-        });
-      } else {
-        // Fail closed when profile or token state cannot be verified.
-        setUserProfile(null);
-      }
+    } catch {
+      // A failed lookup cannot establish whether the account was disabled.
+      if (current()) setUserProfile(null);
     }
   };
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+      profileVersion.current++;
+      setLoading(Boolean(fbUser));
       setUser(fbUser);
-      if (fbUser) {
-        if (!registeringRef.current) {
-          await fetchProfiles(fbUser.uid, fbUser);
-        }
-      } else {
-        setUserProfile(null);
-        setPharmacistProfile(null);
-        setCustomerProfile(null);
-      }
-      setLoading(false);
+      setUserProfile(null);
+      setPharmacistProfile(null);
+      setCustomerProfile(null);
+      if (fbUser && !registeringRef.current) await fetchProfiles(fbUser.uid, fbUser);
+      if (auth.currentUser?.uid === fbUser?.uid) setLoading(false);
     });
 
     return () => unsubscribe();
@@ -139,10 +119,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       doc(db, 'users', user.uid),
       { includeMetadataChanges: true },
       (snapshot) => {
-        if (!snapshot.exists() && snapshot.metadata.fromCache) return;
+        if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return;
         const current = ++revision;
         void user.getIdTokenResult().then((tokenResult) => {
-          if (!active || current !== revision) return;
+          if (!active || current !== revision || auth.currentUser?.uid !== user.uid) return;
           const isTrustedAdmin = tokenResult.claims.admin === true ||
             (tokenResult.claims.email_verified === true &&
               typeof tokenResult.claims.email === 'string' &&
@@ -150,6 +130,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (!snapshot.exists()) {
             // A deleted profile revokes the site's access without deleting the Auth identity.
             if (!isTrustedAdmin) {
+              profileVersion.current++;
               setUserProfile(null);
               setCustomerProfile(null);
               setPharmacistProfile(null);
@@ -158,13 +139,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
           const data = { ...snapshot.data(), uid: snapshot.id } as User;
           data.role = isTrustedAdmin ? 'admin' : data.role === 'admin' ? 'customer' : data.role;
+          if (data.disabled) profileVersion.current++;
+          if (data.disabled || data.role !== 'customer') setCustomerProfile(null);
+          if (data.disabled || data.role !== 'pharmacist') setPharmacistProfile(null);
           setUserProfile(data);
         }).catch(() => {
           if (active && current === revision) setUserProfile(null);
         });
       },
       () => {
-        // Keep the last known profile during a temporary network interruption.
+        if (active && auth.currentUser?.uid === user.uid) {
+          profileVersion.current++;
+          setUserProfile(null);
+          setPharmacistProfile(null);
+          setCustomerProfile(null);
+        }
       }
     );
 
@@ -180,15 +169,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const unsubscribe = onSnapshot(
       doc(db, 'pharmacistProfiles', user.uid),
+      { includeMetadataChanges: true },
       (snap) => {
-        if (snap.exists()) {
-          setPharmacistProfile(snap.data() as PharmacistProfile);
-        } else if (!snap.metadata.fromCache) {
-          setPharmacistProfile(null);
-        }
+        if (auth.currentUser?.uid !== user.uid || snap.metadata.fromCache || snap.metadata.hasPendingWrites) return;
+        setPharmacistProfile(snap.exists() ? snap.data() as PharmacistProfile : null);
       },
-      (err) => {
-        console.warn('Pharmacist profile listener error:', err);
+      () => {
+        if (auth.currentUser?.uid === user.uid) setPharmacistProfile(null);
       }
     );
 
@@ -201,18 +188,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const login = async (email: string, pw: string) => {
-    const res = await apiLogin(email, pw);
-    await fetchProfiles(res.uid, res);
-    return res;
-  };
-
   const register: typeof apiRegister = async (...args) => {
     registeringRef.current = true;
     try {
       const res = await apiRegister(...args);
       await fetchProfiles(res.uid);
-      setUserProfile((prev) => prev ?? res);
       return res;
     } finally {
       registeringRef.current = false;
@@ -241,11 +221,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     <AuthContext.Provider
       value={{
         user,
-        userProfile,
-        pharmacistProfile,
-        customerProfile,
+        userProfile: user && userProfile?.uid === user.uid ? userProfile : null,
+        pharmacistProfile: user && pharmacistProfile?.userId === user.uid ? pharmacistProfile : null,
+        customerProfile: user && customerProfile?.userId === user.uid ? customerProfile : null,
         loading,
-        login,
+        login: apiLogin,
         register,
         logout,
         resetPassword,

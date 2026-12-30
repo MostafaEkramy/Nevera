@@ -1,3 +1,4 @@
+import { allowAttempt } from '@/components/auth/attempts';
 import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -5,6 +6,8 @@ import { Mail, Lock, LogIn } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { getUserProfile } from '@/services/auth';
 import { validateEmail } from '@/utils/helpers';
+import AuthShell from '@/components/auth/AuthShell';
+import { signInDestination } from '@/components/auth/password';
 import Input from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
 import toast from 'react-hot-toast';
@@ -20,8 +23,7 @@ export const LoginPage: React.FC = () => {
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
   const [loading, setLoading] = useState(false);
 
-  const previous = location.state?.from?.pathname;
-  const from = typeof previous === 'string' && /^\/(?![\\/])/.test(previous) ? previous : '/';
+  const from = signInDestination(location.state?.from?.pathname);
   const checkout = from === '/checkout' || from === '/cart';
 
   React.useEffect(() => {
@@ -34,7 +36,7 @@ export const LoginPage: React.FC = () => {
     const errs: { email?: string; password?: string } = {};
     if (!email.trim()) {
       errs.email = t('validation.required');
-    } else if (!validateEmail(email)) {
+    } else if (!validateEmail(email.trim())) {
       errs.email = t('auth.errors.invalidEmail');
     }
     if (!password) {
@@ -46,42 +48,34 @@ export const LoginPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!validate()) return;
+    if (loading || !validate()) return;
 
+    if (!allowAttempt('login')) {
+      toast.error(t('common.slowDown'));
+      return;
+    }
     setLoading(true);
     try {
-      const account = await login(email, password);
+      const account = await login(email.trim(), password);
       const doctor = from === '/' && (await getUserProfile(account.uid))?.role === 'doctor';
       toast.success(t('toast.loginSuccess'));
       navigate(doctor ? '/doctor' : from, { replace: true });
-    } catch (err: unknown) {
-      console.error('Login error:', err);
-      toast.error(t('auth.errors.wrongPassword'));
+    } catch {
+      toast.error(t('account.credentials'));
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-[85vh] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
-      <div className="w-full max-w-md rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 sm:p-10 shadow-xl flex flex-col gap-6 text-start animate-scale-in">
-        {/* Brand Logo & Title */}
-        <div className="text-center flex flex-col items-center">
-          <div className="w-16 h-16 rounded-full overflow-hidden border-2 border-burgundy-primary p-0.5 bg-cream shadow-md mb-3">
-            <img src="/nevera-icon.webp" width={160} height={160} alt="NEVERA" className="w-full h-full object-cover rounded-full" />
-          </div>
-          <h2 className="font-serif text-2xl sm:text-3xl font-bold text-[var(--text-primary)]">
-            {t('auth.login.title')}
-          </h2>
-          <p className="text-xs text-[var(--text-muted)] mt-1">
-            {t('auth.login.subtitle')}
-          </p>
-        </div>
-
+    <AuthShell title={t('auth.login.title')} subtitle={t('auth.login.subtitle')}>
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <Input
             label={t('auth.login.email')}
             type="email"
+            id="login-email"
+            name="email"
+            maxLength={254}
             icon={Mail}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -94,6 +88,8 @@ export const LoginPage: React.FC = () => {
           <Input
             label={t('auth.login.password')}
             type="password"
+            id="login-password"
+            name="password"
             icon={Lock}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
@@ -106,9 +102,9 @@ export const LoginPage: React.FC = () => {
           <div className="flex items-center justify-end">
             <Link
               to="/forgot-password"
-              className="text-xs font-semibold text-burgundy-primary dark:text-cream hover:underline"
+              className="inline-flex min-h-11 items-center text-sm font-semibold text-burgundy-primary dark:text-cream hover:underline"
             >
-              {t('auth.login.forgotPassword')}
+              {t('account.forgot')}
             </Link>
           </div>
 
@@ -125,16 +121,16 @@ export const LoginPage: React.FC = () => {
         </form>
 
         <div className="pt-4 border-t border-[var(--border-subtle)] text-center text-xs text-[var(--text-muted)]">
-          <span>{t('auth.login.noAccount')} </span>
+          <span>{t('account.noAccount')} </span>
           <Link
             to="/register"
-            className="font-bold text-burgundy-primary dark:text-cream hover:underline ms-1"
+            state={{ from: { pathname: from } }}
+            className="inline-flex min-h-11 items-center font-bold text-burgundy-primary dark:text-cream hover:underline ms-1"
           >
             {t('auth.login.register')}
           </Link>
         </div>
-      </div>
-    </div>
+    </AuthShell>
   );
 };
 

@@ -39,7 +39,10 @@ export const Input = React.forwardRef<HTMLInputElement & HTMLTextAreaElement, In
       props.onInput?.(event);
     };
     const isPassword = props.type === 'password' && !multiline;
-    const inputId = id || (label ? label.toLowerCase().replace(/\s+/g, '-') : undefined);
+    const generatedId = React.useId();
+    const inputId = id || generatedId;
+    const errorId = inputId + '-error';
+    const describedBy = [props['aria-describedby'], error ? errorId : undefined].filter(Boolean).join(' ') || undefined;
 
     const baseInputStyles =
       'w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-burgundy-primary/40 focus:border-burgundy-primary transition-all duration-200 text-sm disabled:opacity-50 disabled:bg-stone-100 dark:disabled:bg-stone-900';
@@ -73,6 +76,8 @@ export const Input = React.forwardRef<HTMLInputElement & HTMLTextAreaElement, In
                 className
               )}
               {...(props as React.TextareaHTMLAttributes<HTMLTextAreaElement>)}
+              aria-invalid={error ? true : props['aria-invalid']}
+              aria-describedby={describedBy}
               onInput={onInput}
             />
           ) : (
@@ -89,6 +94,8 @@ export const Input = React.forwardRef<HTMLInputElement & HTMLTextAreaElement, In
                 className
               )}
               {...props}
+              aria-invalid={error ? true : props['aria-invalid']}
+              aria-describedby={describedBy}
               onInput={onInput}
               dir={isPhone ? 'ltr' : props.dir}
               type={isPassword && revealed ? 'text' : props.type}
@@ -107,7 +114,7 @@ export const Input = React.forwardRef<HTMLInputElement & HTMLTextAreaElement, In
             </div>
           )}
         </div>
-        {error && <p className="text-xs text-rose-600 dark:text-rose-400 mt-0.5">{error}</p>}
+        {error && <p id={errorId} role="alert" className="text-xs text-rose-700 dark:text-rose-400 mt-0.5">{error}</p>}
       </div>
     );
   }

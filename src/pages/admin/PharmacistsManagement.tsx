@@ -194,7 +194,11 @@ export const PharmacistsManagement: React.FC = () => {
                   <span>{pharm.specialization}</span>
                 </div>
 
-                <div className="flex flex-wrap gap-2 pt-1">
+                {pharm.verificationMethod === 'contact' ? (
+                  activeTab === 'pending' && (
+                    <p className="rounded-xl bg-cream p-3 text-sm text-burgundy-deep">{t('account.pharmacist.review')}</p>
+                  )
+                ) : <div className="flex flex-wrap gap-2 pt-1">
                   {([
                     ['nationalId', isArabic ? 'البطاقة الشخصية' : 'National ID'],
                     ['syndicateCard', isArabic ? 'كارنيه النقابة' : 'Syndicate card'],
@@ -212,7 +216,7 @@ export const PharmacistsManagement: React.FC = () => {
                       {label}
                     </button>
                   ))}
-                </div>
+                </div>}
               </div>
 
               {/* Action Buttons depending on status */}

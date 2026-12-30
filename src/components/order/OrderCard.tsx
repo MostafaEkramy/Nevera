@@ -1,3 +1,4 @@
+import { safeImageSrc } from '@/utils/safeImage';
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -48,7 +49,7 @@ export const OrderCard: React.FC<OrderCardProps> = ({ order }) => {
               className="w-10 h-10 rounded-lg overflow-hidden border border-stone-200 dark:border-stone-800 shrink-0 bg-stone-100"
             >
               <img
-                src={item.productImage}
+                src={safeImageSrc(item.productImage)} onError={e => { e.currentTarget.hidden = true; }} referrerPolicy="no-referrer"
                 alt={item.productName}
                 className="w-full h-full object-cover"
               />

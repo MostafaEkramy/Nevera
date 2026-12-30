@@ -1,6 +1,7 @@
 import { collection, getCountFromServer, query, where } from 'firebase/firestore';
 import type { Product } from '@/types';
 import { db } from './firebase';
+import { appCheckHeaders } from './appCheck';
 import { cachedCatalog, peekCatalog } from './catalogCache';
 
 export interface GetProductsOptions {
@@ -18,6 +19,24 @@ const fields = [
 ];
 type Value = { stringValue?: string; integerValue?: string; doubleValue?: number; booleanValue?: boolean; timestampValue?: string };
 type Row = { document?: { name: string; fields: Record<string, Value> } };
+
+const equal = (fieldPath: string, value: Value) => ({ fieldFilter: { field: { fieldPath }, op: 'EQUAL', value } });
+const activeProducts = equal('active', { booleanValue: true });
+const documentsPath = () => 'projects/' + db.app.options.projectId + '/databases/(default)/documents';
+
+// Public Firestore rules apply. The web SDK cannot omit the inline gallery from a query.
+async function readProjection(structuredQuery: object): Promise<Row[]> {
+  const project = db.app.options.projectId!;
+  const origin = project.startsWith('demo-') ? 'http://127.0.0.1:8380' : 'https://firestore.googleapis.com';
+  const response = await fetch(origin + '/v1/' + documentsPath() + ':runQuery', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...await appCheckHeaders() },
+    body: JSON.stringify({ structuredQuery }), signal: AbortSignal.timeout(12000),
+  });
+  if (!response.ok) throw new Error('Catalog unavailable');
+  const rows: Row[] = await response.json();
+  if (!Array.isArray(rows) || rows.some(row => !row || 'error' in row)) throw new Error('Invalid catalog response');
+  return rows;
+}
 
 function unpack({ name, fields: data }: NonNullable<Row['document']>): Product {
   const id = name.split('/').pop()!;
@@ -41,13 +60,8 @@ function unpack({ name, fields: data }: NonNullable<Row['document']>): Product {
 type Cursor = { id: string; featured: boolean };
 type Batch = { limit: number; featured: boolean; after?: string; categoryId?: string };
 
-// Public Firestore rules apply. The web SDK cannot omit the inline gallery from a query.
 async function projection(batch?: Batch): Promise<Product[]> {
-  const project = db.app.options.projectId!;
-  const path = 'projects/' + project + '/databases/(default)/documents';
-  const origin = project.startsWith('demo-') ? 'http://127.0.0.1:8380' : 'https://firestore.googleapis.com';
-  const equal = (fieldPath: string, value: Value) => ({ fieldFilter: { field: { fieldPath }, op: 'EQUAL', value } });
-  const filters = [equal('active', { booleanValue: true })];
+  const filters = [activeProducts];
   if (batch) filters.push(equal('featured', { booleanValue: batch.featured }));
   if (batch?.categoryId) filters.push(equal('categoryId', { stringValue: batch.categoryId }));
   const selected = batch ? [...fields, 'thumbnail'] : fields;
@@ -56,15 +70,10 @@ async function projection(batch?: Batch): Promise<Product[]> {
     select: { fields: selected.map(fieldPath => ({ fieldPath })) },
     where: filters.length > 1 ? { compositeFilter: { op: 'AND', filters } } : filters[0],
     orderBy: [{ field: { fieldPath: '__name__' }, direction: 'ASCENDING' }],
-    startAt: batch?.after ? { values: [{ referenceValue: path + '/products/' + batch.after }], before: false } : undefined,
+    startAt: batch?.after ? { values: [{ referenceValue: documentsPath() + '/products/' + batch.after }], before: false } : undefined,
     limit: batch?.limit,
   };
-  const response = await fetch(origin + '/v1/' + path + ':runQuery', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ structuredQuery }), signal: AbortSignal.timeout(12000),
-  });
-  if (!response.ok) throw new Error('Catalog unavailable');
-  const rows: Row[] = await response.json();
+  const rows = await readProjection(structuredQuery);
   return rows.flatMap(row => row.document ? [unpack(row.document)] : []);
 }
 
@@ -125,13 +134,9 @@ export function selectProducts(products: readonly Product[], options: GetProduct
     );
   }
 
-  if (options.minPrice !== undefined && !isNaN(options.minPrice)) {
-    list = list.filter((p) => p.price >= (options.minPrice || 0));
-  }
-
-  if (options.maxPrice !== undefined && !isNaN(options.maxPrice) && options.maxPrice > 0) {
-    list = list.filter((p) => p.price <= (options.maxPrice || Infinity));
-  }
+  const { minPrice, maxPrice } = options;
+  if (minPrice !== undefined && Number.isFinite(minPrice)) list = list.filter(p => p.price >= minPrice);
+  if (maxPrice !== undefined && Number.isFinite(maxPrice)) list = list.filter(p => p.price <= maxPrice);
 
   // Sorting
   switch (options.sortBy) {
@@ -164,6 +169,35 @@ export async function catalogIndex() {
 
 export type PageCursor = Cursor | number;
 export type CatalogPage = { products: Product[]; total: number; next?: PageCursor };
+export type PriceRange = { min: number; max: number };
+
+async function boundaryPrice(direction: 'ASCENDING' | 'DESCENDING') {
+  const field = { fieldPath: 'price' };
+  const rows = await readProjection({
+    from: [{ collectionId: 'products' }],
+    select: { fields: [field] },
+    where: { compositeFilter: { op: 'AND', filters: [
+      activeProducts, { fieldFilter: { field, op: 'GREATER_THAN', value: { integerValue: '0' } } },
+    ] } },
+    orderBy: [{ field, direction }],
+    limit: 1,
+  });
+  const price = rows[0]?.document?.fields.price;
+  return Number(price?.integerValue ?? price?.doubleValue);
+}
+
+// Never infer a catalog-wide maximum from a partial or filtered page.
+export async function catalogPriceRange(first: CatalogPage): Promise<PriceRange | null> {
+  if (!first.products.length) return null;
+  if (!first.next && first.total === first.products.length) {
+    const prices = first.products.map(p => p.price).filter(p => Number.isFinite(p) && p > 0);
+    return prices.length ? { min: Math.min(...prices), max: Math.max(...prices) } : null;
+  }
+  return cachedCatalog('price-range', async () => {
+    const [min, max] = await Promise.all([boundaryPrice('ASCENDING'), boundaryPrice('DESCENDING')]);
+    return Number.isFinite(max) && min > 0 && max >= min ? { min, max } : null;
+  });
+}
 
 export async function storePage(options: GetProductsOptions, after?: PageCursor): Promise<CatalogPage> {
   const custom = options.searchTerm?.trim() || options.categoryId || options.brandId ||

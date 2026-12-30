@@ -4,7 +4,9 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { appModules, localEndpoint } from './firebase-emulator.mjs';
 import { initializeApp, deleteApp } from 'firebase/app';
-import { connectAuthEmulator, getAuth } from 'firebase/auth';
+import { initializeApp as initializeAdmin, deleteApp as deleteAdmin } from 'firebase-admin/app';
+import { getAuth as adminAuth } from 'firebase-admin/auth';
+import { connectAuthEmulator, getAuth, createUserWithEmailAndPassword } from 'firebase/auth';
 import { connectFirestoreEmulator, doc, getDocFromServer, getFirestore, terminate } from 'firebase/firestore';
 
 test('pharmacist documents round-trip, then profile deletion clears Firestore and keeps Auth', { timeout: 90000 }, async t => {
@@ -18,14 +20,14 @@ test('pharmacist documents round-trip, then profile deletion clears Firestore an
   connectAuthEmulator(getAuth(applicant), authHost.origin, { disableWarnings: true });
   connectFirestoreEmulator(applicantDb, firestoreHost.hostname, Number(firestoreHost.port));
   connectFirestoreEmulator(adminDb, firestoreHost.hostname, Number(firestoreHost.port), {
-    mockUserToken: { sub: randomUUID(), admin: true },
+    mockUserToken: { sub: 'fixture-admin', admin: true },
   });
   t.after(async () => {
     await Promise.all([terminate(applicantDb), terminate(adminDb)]);
     await Promise.all([deleteApp(applicant), deleteApp(admin)]);
   });
   const registrationModules = await appModules(t, applicant);
-  const adminModules = await appModules(t, admin);
+  const adminModules = await appModules(t, admin, 'fixture-admin');
   const { registerUser } = await registrationModules.ssrLoadModule('/src/services/auth.ts');
   const { getPharmacistVerificationDocument, deleteAdminUser } = await adminModules.ssrLoadModule('/src/services/admin.ts');
 
@@ -37,7 +39,14 @@ test('pharmacist documents round-trip, then profile deletion clears Firestore an
     practiceLicense: pdf('synthetic license'),
   };
   const email = `${randomUUID()}@example.invalid`;
-  const result = await registerUser(email, randomUUID(), 'Test Applicant', 'pharmacist', {
+  // Only an explicitly provisioned legacy applicant can use the upload codec.
+  const trusted = initializeAdmin({ projectId: config.projectId }, randomUUID());
+  t.after(() => deleteAdmin(trusted));
+  const password = randomUUID();
+  const { user } = await createUserWithEmailAndPassword(getAuth(applicant), email, password);
+  await adminAuth(trusted).setCustomUserClaims(user.uid, { verificationUpload: true });
+  await user.getIdToken(true);
+  const result = await registerUser(email, password, 'Test Applicant', 'pharmacist', {
     address: 'Test address', universityName: 'Test University', specialization: 'Test specialty',
     phone: '01000000000', verificationDocuments: files,
   });

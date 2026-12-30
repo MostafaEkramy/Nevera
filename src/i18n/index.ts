@@ -14,6 +14,8 @@ i18n
     },
     supportedLngs: ['en', 'ar'],
     fallbackLng: 'en',
+    returnEmptyString: false,
+    parseMissingKeyHandler: (_key, fallback) => fallback || (i18n.resolvedLanguage === 'ar' ? 'غير متاح' : 'Unavailable'),
     interpolation: {
       escapeValue: false,
     },

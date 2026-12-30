@@ -17,7 +17,7 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     // Keep diagnostics local; never render stack traces or user data in the UI.
-    console.error('Unhandled application render error:', error, info.componentStack);
+    if (import.meta.env.DEV) console.error('Unhandled application render error:', error, info.componentStack);
   }
 
   render() {

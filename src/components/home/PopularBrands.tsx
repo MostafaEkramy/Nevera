@@ -1,17 +1,24 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { publicBrands } from '@/services/products';
-import type { Brand } from '@/types';
+import type { Brand, Product } from '@/types';
+import { safeImageSrc } from '@/utils/safeImage';
 import { useLanguage } from '@/contexts/LanguageContext';
 
-export const PopularBrands: React.FC = () => {
+export function PopularBrands({ products }: { products: Product[] }) {
   const { t } = useTranslation();
   const { isRTL } = useLanguage();
   const [brands, setBrands] = useState<Brand[]>([]);
 
   useEffect(() => {
-    publicBrands().then(setBrands);
-  }, []);
+    let active = true;
+    const included = new Set(products.map(product => product.brandId).filter(Boolean));
+    if (!included.size) return;
+    publicBrands().then(items => {
+      if (active) setBrands(items.filter(brand => included.has(brand.id)));
+    }).catch(() => { if (active) setBrands([]); });
+    return () => { active = false; };
+  }, [products]);
 
   if (brands.length === 0) return null;
 
@@ -32,13 +39,14 @@ export const PopularBrands: React.FC = () => {
               key={brand.id}
               className="group px-5 py-3 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-sm hover:shadow-md hover:border-burgundy-primary/40 hover:-translate-y-0.5 transition-all duration-300 flex items-center gap-3"
             >
-              <div className="w-9 h-9 rounded-full overflow-hidden bg-[var(--bg-muted)] ring-2 ring-burgundy-primary/15 group-hover:ring-burgundy-primary/40 transition-all shrink-0">
+              {safeImageSrc(brand.logo) && <div className="w-9 h-9 rounded-full overflow-hidden bg-[var(--bg-muted)] ring-2 ring-burgundy-primary/15 group-hover:ring-burgundy-primary/40 transition-all shrink-0">
                 <img
-                  src={brand.logo}
-                  alt={brand.name}
+                  src={safeImageSrc(brand.logo)}
+                  alt=""
+                  width={36} height={36} decoding="async" loading="lazy"
                   className="w-full h-full object-cover"
                 />
-              </div>
+              </div>}
               <span className="font-serif text-sm font-semibold text-[var(--text-primary)] tracking-wide">
                 {isRTL && brand.nameAr ? brand.nameAr : brand.name}
               </span>
@@ -48,6 +56,6 @@ export const PopularBrands: React.FC = () => {
       </div>
     </section>
   );
-};
+}
 
 export default PopularBrands;

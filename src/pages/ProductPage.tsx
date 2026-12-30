@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ShoppingBag, ArrowLeft, ShieldCheck, Sparkles, Check, Share2 } from 'lucide-react';
+import { ShoppingBag, ArrowLeft, ImageOff, Check, Share2 } from 'lucide-react';
 import type { Product } from '@/types';
 import { relatedProducts as readRelated } from '@/services/catalog';
 import { readStoreProduct } from '@/services/products';
@@ -10,6 +10,7 @@ import { useCart } from '@/contexts/CartContext';
 import { setPageMetadata } from '@/utils/pageMetadata';
 import { routeCopy } from '@/i18n/routes';
 import { formatPrice } from '@/utils/helpers';
+import { safeImageSrc } from '@/utils/safeImage';
 import Button from '@/components/ui/Button';
 import QuantitySelector from '@/components/ui/QuantitySelector';
 import ProductGrid from '@/components/store/ProductGrid';
@@ -39,8 +40,10 @@ function ProductDetails({ id }: { id: string }) {
     readStoreProduct(id)
       .then(p => {
         if (!active) return;
-        setProduct(p);
-        if (p?.images?.length) setSelectedImage(p.images[0]);
+        if (!p?.active) return;
+        const images = Array.isArray(p.images) ? p.images.map(safeImageSrc).filter(img => img !== undefined) : [];
+        setProduct({ ...p, images });
+        setSelectedImage(images[0] ?? '');
         if (p?.categoryId) {
           readRelated(p.categoryId).then(items => {
             if (active) setRelatedProducts(items.filter(item => item.id !== id).slice(0, 4));
@@ -106,14 +109,18 @@ function ProductDetails({ id }: { id: string }) {
   const displayName = isRTL && product.nameAr ? product.nameAr : product.name;
   const displayDesc = isRTL && product.descriptionAr ? product.descriptionAr : product.description;
   const isOutOfStock = product.stock <= 0;
-  const hasDiscount = product.originalPrice && product.originalPrice > product.price;
+  const hasDiscount = product.originalPrice > product.price;
 
-  const handleShare = () => {
-    if (navigator.share) {
-      navigator.share({ title: displayName, url: window.location.href });
-    } else {
-      navigator.clipboard.writeText(window.location.href);
-      toast.success(t('storefront.copied'));
+  const handleShare = async () => {
+    const url = window.location.origin + window.location.pathname;
+    try {
+      if (navigator.share) await navigator.share({ title: displayName, url });
+      else {
+        await navigator.clipboard.writeText(url);
+        toast.success(t('storefront.copied'));
+      }
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === 'AbortError')) toast.error(t('experience.shareFailed'));
     }
   };
 
@@ -123,7 +130,7 @@ function ProductDetails({ id }: { id: string }) {
       <div className="flex items-center justify-between mb-8">
         <Link
           to="/store"
-          className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--text-muted)] hover:text-burgundy-primary transition-colors"
+          className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[var(--text-secondary)] hover:text-burgundy-primary transition-colors"
         >
           <ArrowLeft className="w-4 h-4 rtl-flip" />
           <span>{t('store.title')}</span>
@@ -131,7 +138,7 @@ function ProductDetails({ id }: { id: string }) {
 
         <button
           onClick={handleShare}
-          className="p-2 rounded-xl text-[var(--text-muted)] hover:text-burgundy-primary hover:bg-burgundy-primary/10 transition-colors"
+          className="grid size-11 place-items-center rounded-xl text-[var(--text-secondary)] hover:text-burgundy-primary hover:bg-burgundy-primary/10 transition-colors"
           aria-label={t('shopDetail.share')}
         >
           <Share2 className="w-4 h-4" />
@@ -141,22 +148,25 @@ function ProductDetails({ id }: { id: string }) {
       {/* Main Product Showcase */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-16 items-start pb-16 border-b border-[var(--border-subtle)]">
         {/* Images Gallery */}
-        <div className="flex flex-col gap-4">
-          <div className="w-full aspect-square rounded-3xl overflow-hidden bg-stone-100 dark:bg-stone-900 border border-[var(--border-subtle)] shadow-sm">
-            <img
-              src={selectedImage || product.images?.[0]}
+        <div className="flex min-w-0 flex-col gap-4">
+          <div className="grid place-items-center w-full aspect-square rounded-3xl overflow-hidden bg-stone-100 dark:bg-stone-900 border border-[var(--border-subtle)] shadow-sm">
+            {selectedImage ? <img
+              src={selectedImage}
               width={600} height={600} decoding="async"
               alt={displayName}
+              onError={() => setSelectedImage('')}
               className="w-full h-full object-cover"
-            />
+            /> : <ImageOff className="size-9 text-[var(--text-muted)]" aria-hidden="true" />}
           </div>
 
           {product.images && product.images.length > 1 && (
-            <div className="flex items-center gap-3 overflow-x-auto py-1">
+            <div className="flex flex-wrap items-center gap-3 py-1">
               {product.images.map((img, i) => (
                 <button
                   key={i}
                   onClick={() => setSelectedImage(img)}
+                  aria-label={t('experience.image', { number: i + 1, total: product.images.length })}
+                  aria-pressed={selectedImage === img}
                   className={`w-20 h-20 rounded-2xl overflow-hidden border-2 transition-all shrink-0 ${
                     selectedImage === img
                       ? 'border-burgundy-primary shadow'
@@ -171,7 +181,7 @@ function ProductDetails({ id }: { id: string }) {
         </div>
 
         {/* Product Details & Purchase Form */}
-        <div className="flex flex-col gap-6">
+        <div className="flex min-w-0 flex-col gap-6 [overflow-wrap:anywhere]">
           <div>
             <span className="text-xs font-bold uppercase tracking-widest text-burgundy-muted dark:text-burgundy-rose block mb-2">
               {t('shopDetail.formula')}
@@ -181,13 +191,13 @@ function ProductDetails({ id }: { id: string }) {
             </h1>
 
             {/* Price section */}
-            <div className="flex items-baseline gap-3">
+            <div className="flex flex-wrap items-baseline gap-3">
               <span className="font-serif text-3xl font-extrabold text-burgundy-primary dark:text-cream">
-                {formatPrice(product.price, language)}
+                <bdi dir="ltr">{formatPrice(product.price, language)}</bdi>
               </span>
               {hasDiscount && (
                 <span className="text-base text-[var(--text-muted)] line-through">
-                  {formatPrice(product.originalPrice!, language)}
+                  <bdi dir="ltr">{formatPrice(product.originalPrice, language)}</bdi>
                 </span>
               )}
             </div>
@@ -209,9 +219,9 @@ function ProductDetails({ id }: { id: string }) {
 
           {/* Description */}
           <div className="py-4 border-y border-[var(--border-subtle)] text-sm text-[var(--text-secondary)] leading-relaxed">
-            <h3 className="font-serif font-semibold text-[var(--text-primary)] mb-2">
+            <h2 className="font-serif font-semibold text-[var(--text-primary)] mb-2">
               {t('store.description')}
-            </h3>
+            </h2>
             <p>{displayDesc}</p>
           </div>
 
@@ -237,17 +247,6 @@ function ProductDetails({ id }: { id: string }) {
             </Button>
           </div>
 
-          {/* Guarantees */}
-          <div className="grid grid-cols-2 gap-4 pt-6 text-xs text-[var(--text-muted)]">
-            <div className="flex items-center gap-2.5">
-              <ShieldCheck className="w-4 h-4 text-burgundy-rose shrink-0" />
-              <span>{t('storefront.approved')}</span>
-            </div>
-            <div className="flex items-center gap-2.5">
-              <Sparkles className="w-4 h-4 text-burgundy-rose shrink-0" />
-              <span>{t('storefront.genuine')}</span>
-            </div>
-          </div>
         </div>
       </div>
 

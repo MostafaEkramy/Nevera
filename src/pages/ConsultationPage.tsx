@@ -1,14 +1,11 @@
 import { normalizeFieldDigits } from '@/utils/digits';
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   ClipboardList,
   PhoneCall,
   Sparkles,
-  ShieldCheck,
-  Award,
-  Heart,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { requestConsultation } from '@/services/consultations';
@@ -24,10 +21,18 @@ import toast from 'react-hot-toast';
 const AudioCallInterface = React.lazy(() => import('@/components/consultation/AudioCallInterface'));
 
 export const ConsultationPage: React.FC = () => {
+  // Discard any unsent health information or open call when the account changes.
+  const { user } = useAuth();
+  return <ConsultationSession key={user?.uid || 'guest'} />;
+};
+
+const ConsultationSession: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { user, userProfile, customerProfile } = useAuth();
+  const { user, userProfile, customerProfile, loading } = useAuth();
 
+  const [consent, setConsent] = useState(false);
+  const [shareSummary, setShareSummary] = useState(false);
   const [activeConsultationId, setActiveConsultationId] = useState<string | null>(null);
   const [activeConsultation, setActiveConsultation] = useState<Consultation | null>(null);
   const [ratingSession, setRatingSession] = useState<Pick<Consultation, 'id' | 'customerId' | 'pharmacistName'> | null>(null);
@@ -39,24 +44,41 @@ export const ConsultationPage: React.FC = () => {
   const [patientAge, setPatientAge] = useState('');
   const [patientProblem, setPatientProblem] = useState('');
 
+  const resetIntake = () => {
+    setIntakeOpen(false);
+    setPatientName('');
+    setPatientAge('');
+    setPatientProblem('');
+    setConsent(false);
+    setShareSummary(false);
+  };
+
   const handleStartConsultation = () => {
     if (!user) {
-      toast.error(t('consultation.loginToConsult'));
-      navigate('/login');
+      toast.error(t('account.call.signIn'));
+      navigate('/login', { state: { from: { pathname: '/consultation' } } });
       return;
     }
-    setPatientName(userProfile?.displayName || user.displayName || '');
+    if (!userProfile || userProfile.uid !== user.uid || userProfile.disabled) {
+      navigate('/unauthorized');
+      return;
+    }
+    setPatientName(userProfile.displayName || user.displayName || '');
     setIntakeOpen(true);
   };
 
   const handleSubmitIntake = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!user || !patientName.trim() || !isValidAge(patientAge) || !patientProblem.trim()) return;
+    if (requesting || !user || userProfile?.uid !== user.uid || userProfile.disabled) return;
+    if (!consent || !patientName.trim() || !isValidAge(patientAge) || !patientProblem.trim()) {
+      toast.error(t('account.call.required'));
+      return;
+    }
     setRequesting(true);
     try {
-      const skinSummary = customerProfile
+      const skinSummary = shareSummary && customerProfile?.userId === user.uid
         ? {
-            skinType: customerProfile.skinType || 'normal',
+            skinType: customerProfile.skinType || '',
             skinConcerns: customerProfile.skinConcerns || [],
             allergies: customerProfile.allergies || [],
           }
@@ -65,13 +87,12 @@ export const ConsultationPage: React.FC = () => {
         name: patientName.trim(),
         age: Number(patientAge),
         problem: patientProblem.trim(),
-      });
+      }, consent);
       setActiveConsultationId(cId);
       setInQueue(true);
-      setIntakeOpen(false);
+      resetIntake();
       toast.success(t('toast.consultationRequested'));
-    } catch (err) {
-      console.error('Failed to initiate consultation request:', err);
+    } catch {
       toast.error(t('common.errorMessage'));
     } finally {
       setRequesting(false);
@@ -113,9 +134,9 @@ export const ConsultationPage: React.FC = () => {
         <div className="absolute top-0 end-0 w-96 h-96 rounded-full bg-burgundy-rose/20 blur-3xl pointer-events-none" />
 
         <div className="mx-auto max-w-2xl flex flex-col items-center text-center gap-5 relative z-10">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md text-xs font-semibold text-burgundy-rose border border-white/15 w-fit">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md text-xs font-semibold text-cream border border-white/15 w-fit">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>{t('shopUI.consult')}</span>
+            <span>{t('account.call.eyebrow')}</span>
           </div>
 
           <h1 className="font-serif text-3xl sm:text-5xl font-bold tracking-tight text-cream leading-tight">
@@ -123,23 +144,38 @@ export const ConsultationPage: React.FC = () => {
           </h1>
 
           <p className="text-sm sm:text-base text-stone-200 leading-relaxed">
-            {t('consultation.description')}
+            {t('account.call.intro')}
           </p>
 
-          <div className="pt-2">
+          <div className="grid w-full gap-3 rounded-2xl border border-white/20 bg-black/15 p-4 text-start text-sm leading-relaxed text-cream sm:p-5">
+            <p>
+              {t('account.call.terms')}{' '}
+              <Link to="/contact" className="font-semibold underline underline-offset-4">{t('nav.contact')}</Link>
+            </p>
+            <p>{t('account.call.media')}</p>
+            <p>
+              {t('account.call.records')}{' '}
+              <Link to="/privacy" target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-4">
+                {t('footer.privacyPolicy')}
+              </Link>
+            </p>
+            <p className="border-t border-white/20 pt-3 font-medium">
+              {t('legal.disclaimer')} {t('account.call.safety')}
+            </p>
+          </div>
+          {!intakeOpen && (
             <Button
               size="lg"
               variant="cream"
               onClick={handleStartConsultation}
+              disabled={loading || inQueue || inCall}
               loading={requesting}
               icon={PhoneCall}
-              style={{ color: '#4A002D', backgroundColor: '#FFF9F0' }}
-              className="btn-cream !bg-[#FFF9F0] !text-[#4A002D] hover:!bg-white font-bold px-8 shadow-xl text-base"
+              className="max-w-full font-bold shadow-xl"
             >
               {t('consultation.callPharmacist')}
             </Button>
-            <p className="mx-auto mt-4 max-w-lg text-sm leading-relaxed text-cream/90">{t('legal.disclaimer')}</p>
-          </div>
+          )}
 
           {intakeOpen && (
             <form onSubmit={handleSubmitIntake} className="w-full max-w-xl rounded-2xl bg-white p-4 text-start text-burgundy-deep shadow-xl sm:p-6">
@@ -151,115 +187,54 @@ export const ConsultationPage: React.FC = () => {
               </h2>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_minmax(12rem,0.8fr)]">
                 <label className="flex min-w-0 flex-col gap-1.5 text-sm font-semibold">{t('shopUI.name')}
-                  <input onInput={e => normalizeFieldDigits(e.currentTarget)} required maxLength={120} autoComplete="name" value={patientName} onChange={(e) => setPatientName(e.target.value)} className="h-12 min-w-0 rounded-xl border px-3 text-base font-normal outline-none focus:border-burgundy-primary focus:ring-2 focus:ring-burgundy-primary/15" />
+                  <input onInput={e => normalizeFieldDigits(e.currentTarget)} required autoFocus maxLength={120} autoComplete="name" value={patientName} onChange={(e) => setPatientName(e.target.value)} className="h-12 min-w-0 rounded-xl border px-3 text-base font-normal outline-none focus:border-burgundy-primary focus:ring-2 focus:ring-burgundy-primary/15" />
                 </label>
                 <AgeField value={patientAge} onChange={setPatientAge} />
               </div>
               <label className="mt-4 flex flex-col gap-1.5 text-sm font-semibold">{t('shopUI.problem')}
-                <textarea onInput={e => normalizeFieldDigits(e.currentTarget)} required rows={3} maxLength={2000} value={patientProblem} onChange={(e) => setPatientProblem(e.target.value)} className="resize-y rounded-xl border px-3 py-2 text-base font-normal outline-none focus:border-burgundy-primary focus:ring-2 focus:ring-burgundy-primary/15" />
+                <textarea onInput={e => normalizeFieldDigits(e.currentTarget)} required autoComplete="off" rows={3} maxLength={2000} value={patientProblem} onChange={(e) => setPatientProblem(e.target.value)} className="resize-y rounded-xl border px-3 py-2 text-base font-normal outline-none focus:border-burgundy-primary focus:ring-2 focus:ring-burgundy-primary/15" />
               </label>
+              <div className="mt-4 grid gap-2 text-sm leading-relaxed">
+                {customerProfile?.userId && customerProfile.userId === user?.uid && (
+                  <label className="flex min-h-11 items-start gap-3">
+                    <input type="checkbox" checked={shareSummary} onChange={event => setShareSummary(event.target.checked)}
+                      className="mt-0.5 size-5 shrink-0 accent-burgundy-primary" />
+                    {t('account.call.summary')}
+                  </label>
+                )}
+                <label className="flex min-h-11 items-start gap-3">
+                  <input type="checkbox" required checked={consent} onChange={event => setConsent(event.target.checked)}
+                    className="mt-0.5 size-5 shrink-0 accent-burgundy-primary" />
+                  {t('account.call.consent')}
+                </label>
+              </div>
               <div className="mt-5 flex flex-wrap gap-2">
-                <Button type="submit" loading={requesting} className="min-h-11 flex-1 font-semibold sm:flex-none">{t('shopUI.send')}</Button>
-                <Button type="button" variant="ghost" className="min-h-11" onClick={() => setIntakeOpen(false)}>{t('shopUI.cancel')}</Button>
+                <Button type="submit" disabled={!consent} loading={requesting} className="min-h-11 flex-1 font-semibold sm:flex-none">{t('shopUI.send')}</Button>
+                <Button type="button" variant="ghost" className="min-h-11" disabled={requesting} onClick={resetIntake}>{t('shopUI.cancel')}</Button>
               </div>
             </form>
           )}
         </div>
       </div>
 
-      {/* How it works 3-step grid */}
-      <div className="mb-20">
-        <h2 className="font-serif text-2xl sm:text-3xl font-bold text-[var(--text-primary)] mb-8 text-center">
+      <section className="mx-auto max-w-4xl">
+        <h2 className="mb-6 text-center font-serif text-2xl font-bold sm:text-3xl">
           {t('consultation.howItWorks')}
         </h2>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          <div className="p-8 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col gap-4 shadow-sm">
-            <div className="w-12 h-12 rounded-2xl bg-burgundy-primary/10 text-burgundy-primary dark:text-cream flex items-center justify-center font-bold text-lg">
-              1
-            </div>
-            <h3 className="font-serif text-lg font-bold text-[var(--text-primary)]">
-              {t('consultation.steps.0.title')}
-            </h3>
-            <p className="text-xs sm:text-sm text-[var(--text-muted)] leading-relaxed">
-              {t('consultation.steps.0.desc')}
-            </p>
-          </div>
-
-          <div className="p-8 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col gap-4 shadow-sm">
-            <div className="w-12 h-12 rounded-2xl bg-burgundy-primary/10 text-burgundy-primary dark:text-cream flex items-center justify-center font-bold text-lg">
-              2
-            </div>
-            <h3 className="font-serif text-lg font-bold text-[var(--text-primary)]">
-              {t('consultation.steps.1.title')}
-            </h3>
-            <p className="text-xs sm:text-sm text-[var(--text-muted)] leading-relaxed">
-              {t('consultation.steps.1.desc')}
-            </p>
-          </div>
-
-          <div className="p-8 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col gap-4 shadow-sm">
-            <div className="w-12 h-12 rounded-2xl bg-burgundy-primary/10 text-burgundy-primary dark:text-cream flex items-center justify-center font-bold text-lg">
-              3
-            </div>
-            <h3 className="font-serif text-lg font-bold text-[var(--text-primary)]">
-              {t('consultation.steps.2.title')}
-            </h3>
-            <p className="text-xs sm:text-sm text-[var(--text-muted)] leading-relaxed">
-              {t('consultation.steps.2.desc')}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Benefits Section */}
-      <div className="p-8 sm:p-12 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-sm">
-        <h2 className="font-serif text-2xl font-bold text-[var(--text-primary)] mb-8">
-          {t('consultation.benefits.title')}
-        </h2>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center gap-2 text-burgundy-primary dark:text-cream font-semibold text-sm">
-              <Award className="w-4 h-4" />
-              <h4>{t('consultation.benefits.items.0.title')}</h4>
-            </div>
-            <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-              {t('consultation.benefits.items.0.desc')}
-            </p>
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center gap-2 text-burgundy-primary dark:text-cream font-semibold text-sm">
-              <Heart className="w-4 h-4" />
-              <h4>{t('consultation.benefits.items.1.title')}</h4>
-            </div>
-            <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-              {t('consultation.benefits.items.1.desc')}
-            </p>
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center gap-2 text-burgundy-primary dark:text-cream font-semibold text-sm">
-              <Sparkles className="w-4 h-4" />
-              <h4>{t('consultation.benefits.items.2.title')}</h4>
-            </div>
-            <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-              {t('consultation.benefits.items.2.desc')}
-            </p>
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center gap-2 text-burgundy-primary dark:text-cream font-semibold text-sm">
-              <ShieldCheck className="w-4 h-4" />
-              <h4>{t('consultation.benefits.items.3.title')}</h4>
-            </div>
-            <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-              {t('consultation.benefits.items.3.desc')}
-            </p>
-          </div>
-        </div>
-      </div>
+        <ol className="grid gap-4 md:grid-cols-3">
+          {[0, 1, 2].map(index => (
+            <li key={index} className="rounded-2xl border bg-[var(--bg-surface)] p-5 shadow-sm">
+              <div className="flex items-center gap-3">
+                <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-cream font-semibold text-burgundy-primary">
+                  {index + 1}
+                </span>
+                <h3 className="font-serif text-lg font-bold">{t(`account.call.steps.${index}.title`)}</h3>
+              </div>
+              <p className="mt-3 text-sm leading-relaxed text-[var(--text-secondary)]">{t(`account.call.steps.${index}.text`)}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
 
       {ratingSession && ratingSession.customerId === user?.uid && (
         <RatingDialog key={ratingSession.id} sessionId={ratingSession.id} pharmacistName={ratingSession.pharmacistName}

@@ -84,8 +84,8 @@ export function useWebRTC({ consultationId, role, autoStart = true, avatarModel 
         }
       })
       .catch((err) => {
-        console.error('Failed to initialize WebRTC call:', err);
-        setError(err.message || 'Microphone access failed');
+        if (import.meta.env.DEV) console.error('Failed to initialize WebRTC call:', err);
+        setError('audio');
       });
 
     return () => {

@@ -1,10 +1,18 @@
+import { storeExperienceEn } from '../storeExperience.ts';
+import { accountCopyEn } from '../accountCopy.ts';
+
 const en = {
+  experience: storeExperienceEn,
+  account: accountCopyEn,
   clinical: {
     avatarLabel: 'Pharmacist avatar',
     avatarMale: 'Male pharmacist',
     avatarFemale: 'Female pharmacist',
   },
   nav: {
+    main: 'Main navigation',
+    accountMenu: 'Account menu',
+    skip: 'Skip to main content',
     home: 'Home',
     store: 'Store',
     consultation: 'Consultation',
@@ -20,116 +28,26 @@ const en = {
 
   home: {
     hero: {
-      title: 'Discover Your Perfect Beauty Ritual',
-      subtitle:
-        'Premium cosmetics and expert pharmacist consultations, delivered to your door',
-      cta: 'Explore Store',
-      consultCta: 'Book a Consultation',
+      title: 'Skincare choices made simpler',
+      subtitle: 'Wondering how to choose a product or use it in your routine? Talk through your questions with a pharmacist on a voice call.',
+      cta: 'Visit the store',
+      consultCta: 'Ask a pharmacist',
     },
     features: {
-      title: 'Why Choose NEVERA',
-      expertConsultations: {
-        title: 'Expert Consultations',
-        desc: 'Connect with licensed pharmacists for personalized skincare advice through a live audio consultation with an interactive 3D pharmacist avatar',
-      },
+      expertConsultations: { title: 'Pharmacist consultations' },
       premiumProducts: {
-        title: 'Premium Products',
-        desc: 'Curated selection of high-quality cosmetics and skincare products from trusted brands',
+        title: 'Explore the collection',
+        desc: 'Check product details and quantities before ordering.',
       },
-      personalizedCare: {
-        title: 'Personalized Care',
-        desc: 'Receive custom skincare routines tailored to your unique skin type and concerns',
-      },
-      secureShipping: {
-        title: 'Secure Shipping',
-        desc: 'Fast and reliable delivery with careful packaging to ensure your products arrive safely',
-      },
-      bilingualSupport: {
-        title: 'Bilingual Support',
-        desc: 'Full platform experience in both English and Arabic for maximum accessibility',
-      },
-      trustedPlatform: {
-        title: 'Trusted Platform',
-        desc: 'Verified pharmacists, authentic products, and secure transactions you can count on',
-      },
+      secureShipping: { title: 'Delivery' },
+      trustedPlatform: { desc: 'Track your order in your account.' },
     },
-    howItWorks: {
-      title: 'How It Works',
-      steps: [
-        {
-          title: 'Create Your Account',
-          desc: 'Sign up and complete your skin profile to get personalized recommendations',
-        },
-        {
-          title: 'Browse Products',
-          desc: 'Explore our curated collection of premium cosmetics and skincare products',
-        },
-        {
-          title: 'Consult a Pharmacist',
-          desc: 'Book a live audio consultation with an interactive 3D pharmacist avatar',
-        },
-        {
-          title: 'Get Your Routine',
-          desc: 'Receive a customized skincare routine and have products delivered to your door',
-        },
-      ],
-    },
-    testimonials: {
-      title: 'What Our Customers Say',
-      items: [
-        {
-          name: 'Sarah Ahmed',
-          text: 'NEVERA transformed my skincare routine. The pharmacist consultation was incredibly helpful and the products are amazing!',
-          rating: 5,
-        },
-        {
-          name: 'Layla Hassan',
-          text: 'I love being able to consult with a pharmacist before buying products. It gives me so much confidence in my skincare choices.',
-          rating: 5,
-        },
-        {
-          name: 'Nour Ali',
-          text: 'The bilingual support is fantastic. The delivery was fast and the products are exactly what my skin needed.',
-          rating: 4,
-        },
-      ],
-    },
-    brands: {
-      title: 'Our Trusted Brands',
-      viewAll: 'View All Brands',
-    },
-    cta: {
-      title: 'Ready to Transform Your Skincare?',
-      subtitle:
-        'Join thousands of satisfied customers who trust NEVERA for their beauty needs',
-      button: 'Get Started Today',
-    },
-    consultation: {
-      title: 'Expert Pharmacist Consultations',
-      description:
-        'Speak to a licensed pharmacist in a live audio consultation with an interactive 3D pharmacist avatar for personalized skincare advice, product recommendations, and custom routines',
-      cta: 'Book Your Consultation',
-    },
-    skincareContent: {
-      title: 'Skincare Tips & Insights',
-      tips: [
-        {
-          title: 'Know Your Skin Type',
-          desc: 'Understanding your skin type is the first step to building an effective skincare routine. Our pharmacists can help you identify yours.',
-        },
-        {
-          title: 'Consistency Is Key',
-          desc: 'The best skincare routine is one you follow consistently. Start simple and build up as your skin adjusts.',
-        },
-        {
-          title: 'Sun Protection Matters',
-          desc: 'Daily SPF is the most important anti-aging product. Protect your skin from UV damage every single day.',
-        },
-      ],
-    },
+    howItWorks: { title: 'How it works' },
+    brands: { title: 'Brands in this collection' },
   },
 
   store: {
+    noProducts: 'Products are coming soon',
     title: 'Our Store',
     search: 'Search',
     searchPlaceholder: 'Search for products...',
@@ -152,7 +70,7 @@ const en = {
     clearFilters: 'Clear Filters',
     results: 'Results',
     loadMore: 'Load more products',
-    noResults: 'No products found matching your criteria',
+    noResults: 'No products match these filters',
     addToCart: 'Add to Cart',
     outOfStock: 'Out of Stock',
     inStock: 'In Stock',
@@ -166,7 +84,9 @@ const en = {
   cart: {
     title: 'Shopping Cart',
     empty: 'Your Cart is Empty',
-    emptyMessage: 'Looks like you haven\'t added any products yet. Start shopping to fill your cart!',
+    emptyMessage: 'Items you add to your cart will appear here.',
+    visitStore: 'Visit the store',
+    itemCount: 'Items',
     continueShopping: 'Continue Shopping',
     checkout: 'Checkout',
     subtotal: 'Subtotal',
@@ -479,6 +399,8 @@ const en = {
       confirmSuspend: 'Are you sure you want to suspend this pharmacist?',
     },
     products: {
+      stale: 'Stock or price changed. Reload before saving again.',
+      invalidValues: 'Use a positive price with up to two decimal places and a whole stock quantity.',
       title: 'Product Management',
       add: 'Add Product',
       edit: 'Edit Product',
@@ -524,6 +446,21 @@ const en = {
       noCategories: 'No categories found',
     },
     orders: {
+      summary: "Review orders and manage their status.",
+      manage: "Manage",
+      customer: "Customer",
+      contact: "City / phone",
+      deleteTitle: "Delete order #{{id}}?",
+      deleteLabel: "Delete order #{{id}}",
+      deleteBody: "Permanently remove this order from the admin panel and the customer’s history. Stock and payments will not change. This cannot be undone.",
+      deleted: "Order deleted.",
+      missing: "This order was already removed.",
+      changed: "The order changed. Review it again before deleting.",
+      failed: "Could not confirm deletion. Refresh the list before trying again.",
+      noMatches: "No matching orders.",
+      checkoutChanged: "The order, stock or price changed. Remove affected items and add them again before checkout.",
+      checkoutLimit: "Please wait a moment before trying again.",
+      checkoutFailed: "Could not confirm your order. Check My Orders before retrying.",
       title: 'Order Management',
       search: 'Search orders...',
       filterByStatus: 'Filter by Status',
@@ -712,15 +649,9 @@ const en = {
   },
 
   shopUI: {
-    hero: "NEVERA • Clinical Haute Beauty",
-    store: "NEVERA Haute Collection",
+    hero: "Skincare & beauty",
+    store: "Beauty & personal care",
     consult: "Human Certified Skincare Consultations",
-    percent: "100%",
-    licensed: "Licensed Pharmacists",
-    authentic: "Authentic",
-    formulas: "Curated Formulations",
-    bilingual: "Bilingual",
-    languages: "English & العربية",
     cartReview: "Review your selected beauty items before continuing to delivery",
     clear: "Clear All",
     tagline: "Haute Cosmetics",
@@ -764,28 +695,12 @@ const en = {
   },
 
   storefront: {
-    audio: "Live audio consultation with an interactive 3D pharmacist avatar",
-    collection: "Curated Haute Line",
-    standard: "The NEVERA Standard",
-    approach: "Where clinical pharmacology meets timeless Egyptian skincare",
-    clinical: "Clinical Insights",
-    distinction: "Core NEVERA Differentiator",
-    people: "Speak directly with a licensed pharmacist",
-    personal: "Personalized guidance for your skincare routine",
-    voice: "Voice + 3D Avatar",
-    realTime: "Real-time audio consultation",
-    queue: "Smart Queue Assignment",
-    active: "Active Service",
-    steps: "Four effortless steps to healthy, radiant skin guided by licensed professionals",
-    experiences: "Real customer experiences with NEVERA products and consultations",
     show: "Show password",
     hide: "Hide password",
     checkoutLogin: "Please sign in to continue to checkout. Your cart is saved.",
     missingProduct: "Product not found",
     back: "Back to store",
     copied: "Link copied to clipboard",
-    genuine: "100% Genuine Formula",
-    approved: "Dermatologist Approved",
     stock: "Only {{count}} left",
     remove: "Remove item",
     increase: "Increase quantity",
@@ -796,7 +711,7 @@ const en = {
   },
 
   shopDetail: {
-    formula: "Clinical Formulation",
+    formula: "Product details",
     available: "{{count}} available",
     share: "Share",
     delivery: "Complete your delivery details to dispatch your order",
@@ -813,6 +728,8 @@ const en = {
   common: {
     loading: 'Loading...',
     error: 'Error',
+    slowDown: 'Please wait a minute before trying again.',
+    audioError: 'Audio connection failed. Check your microphone permission and internet connection, then try again.',
     errorMessage: 'Something went wrong. Please try again.',
     retry: 'Retry',
     empty: 'No Data',
@@ -877,7 +794,7 @@ const en = {
   footer: {
     about: 'About NEVERA',
     aboutText:
-      'NEVERA is a premium cosmetics platform that combines quality products with expert pharmacist consultations to deliver a personalized beauty experience.',
+      'A skincare and cosmetics store where you can request a live audio consultation with a pharmacist.',
     quickLinks: 'Quick Links',
     support: 'Support',
     followUs: 'Follow Us',

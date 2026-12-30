@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
 import { cn } from '@/utils/helpers';
@@ -28,6 +28,23 @@ export const Modal: React.FC<ModalProps> = ({
 }) => {
   const { t } = useTranslation();
   const panel = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (!isOpen || !panel.current) return;
+    const previous = document.activeElement;
+    if (!panel.current.contains(previous)) {
+      if (previous instanceof HTMLElement) trigger.current = previous;
+      panel.current.focus({ preventScroll: true });
+    }
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = overflow;
+      if (trigger.current?.isConnected) trigger.current.focus({ preventScroll: true });
+      trigger.current = null;
+    };
+  }, [isOpen]);
+
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -41,14 +58,11 @@ export const Modal: React.FC<ModalProps> = ({
       if (!first || !panel.current.contains(document.activeElement) ||
           document.activeElement === (e.shiftKey ? first : last)) {
         e.preventDefault();
-        (e.shiftKey ? last : first)?.focus();
+        ((e.shiftKey ? last : first) ?? panel.current).focus();
       }
     };
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.body.style.overflow = overflow;
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [isOpen, onClose, busy]);
@@ -74,20 +88,27 @@ export const Modal: React.FC<ModalProps> = ({
       {/* Dialog */}
       <div
         ref={panel}
+        tabIndex={-1}
+        onFocusCapture={event => {
+          // A child (e.g. Cancel) can receive autoFocus before the layout effect runs.
+          if (!trigger.current && event.relatedTarget instanceof HTMLElement && !event.currentTarget.contains(event.relatedTarget)) {
+            trigger.current = event.relatedTarget;
+          }
+        }}
         role="dialog"
         aria-modal="true"
         aria-label={ariaLabel || title}
         aria-busy={busy}
         className={cn(
-          'relative w-full rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-color)] shadow-2xl z-10 flex flex-col max-h-[90vh] animate-scale-in overflow-hidden',
+          'relative min-w-0 w-full rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-color)] shadow-2xl z-10 flex flex-col max-h-[90dvh] animate-scale-in overflow-hidden',
           sizeClasses[size],
           className
         )}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border-subtle)]">
+        <div className="flex items-center justify-between gap-2 px-4 py-2 sm:px-6 sm:py-3 border-b border-[var(--border-subtle)]">
           {title ? (
-            <h3 className="text-lg font-semibold font-serif text-[var(--text-primary)]">
+            <h3 className="min-w-0 [overflow-wrap:anywhere] text-lg font-semibold font-serif text-[var(--text-primary)]">
               {title}
             </h3>
           ) : (
@@ -98,18 +119,18 @@ export const Modal: React.FC<ModalProps> = ({
             disabled={busy}
             aria-label={t('common.close')}
             onClick={onClose}
-            className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-burgundy-primary/10 transition-colors"
+            className="grid size-11 shrink-0 place-items-center rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-burgundy-primary/10 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="p-6 overflow-y-auto flex-1">{children}</div>
+        <div className="p-4 sm:p-6 overflow-y-auto flex-1">{children}</div>
 
         {/* Footer */}
         {footer && (
-          <div className="px-6 py-4 border-t border-[var(--border-subtle)] bg-[var(--bg-muted)]/40 flex flex-wrap items-center justify-end gap-3">
+          <div className="px-4 sm:px-6 py-4 border-t border-[var(--border-subtle)] bg-[var(--bg-muted)]/40 flex flex-wrap items-center justify-end gap-3">
             {footer}
           </div>
         )}

@@ -54,7 +54,7 @@ export const AudioCallInterface: React.FC<AudioCallInterfaceProps> = ({
     if (audioEl && remoteStream) {
       audioEl.srcObject = remoteStream;
       audioEl.play().catch((err) => {
-        console.warn('Audio autoplay delayed until user gesture:', err);
+        if (import.meta.env.DEV) console.warn('Audio autoplay delayed until user gesture:', err);
       });
     }
   }, [remoteStream]);
@@ -88,7 +88,7 @@ export const AudioCallInterface: React.FC<AudioCallInterfaceProps> = ({
     try {
       await endConsultation(consultation.id, callDuration);
     } catch (e) {
-      console.warn('Error ending consultation:', e);
+      if (import.meta.env.DEV) console.warn('Error ending consultation:', e);
       endedHandledRef.current = false;
       onCallEndedRef.current('error');
       return;
@@ -146,7 +146,7 @@ export const AudioCallInterface: React.FC<AudioCallInterfaceProps> = ({
         {error && (
           <div className="mx-6 mt-4 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200 flex items-start gap-2.5">
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-            <p className="leading-relaxed">{error}</p>
+            <p className="leading-relaxed">{t('common.audioError')}</p>
           </div>
         )}
 

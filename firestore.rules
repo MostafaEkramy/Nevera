@@ -164,19 +164,23 @@ service cloud.firestore {
 
     // ─── Pharmacist Profiles ──────────────────────────────────────
     match /pharmacistProfiles/{userId} {
-      allow read: if isOwner(userId) || isAdmin() || (isAuthenticated() && resource != null && resource.data.status == 'approved');
+      allow read: if isOwner(userId) || isAdmin();
       allow create: if isAdmin() && request.resource.data.userId == userId &&
         getAfter(userPath(userId)).data.role == 'pharmacist' &&
         request.resource.data.status == 'approved' && request.resource.data.availability == 'offline';
       allow create: if isOwner(userId) &&
         request.resource.data.keys().hasOnly([
           'userId', 'universityName', 'specialization', 'yearsOfExperience',
-          'status', 'availability', 'bio', 'approvedAt', 'rejectedReason',
+          'status', 'availability', 'bio', 'approvedAt', 'rejectedReason', 'verificationMethod',
           'createdAt', 'updatedAt'
         ]) &&
         request.resource.data.userId == userId &&
         getAfter(userPath(userId)).data.role == 'pharmacist' &&
-        getAfter(/databases/$(database)/documents/pharmacistVerificationDocuments/$(userId)).data.formatVersion == 2 &&
+        ((request.resource.data.get('verificationMethod', '') == 'contact' &&
+          getAfter(userPath(userId)).data.phone.size() >= 8 &&
+          !existsAfter(/databases/$(database)/documents/pharmacistVerificationDocuments/$(userId))) ||
+         (!request.resource.data.keys().hasAny(['verificationMethod']) &&
+          getAfter(/databases/$(database)/documents/pharmacistVerificationDocuments/$(userId)).data.formatVersion == 2)) &&
         request.resource.data.status == 'pending' &&
         request.resource.data.availability == 'offline' &&
         request.resource.data.get('approvedAt', '') == '' &&
@@ -216,7 +220,7 @@ service cloud.firestore {
       }
 
       allow read: if isOwner(userId) || isAdmin();
-      allow create: if isIdentityOwner(userId) &&
+      allow create: if isIdentityOwner(userId) && request.auth.token.get('verificationUpload', false) == true &&
         request.resource.data.userId == userId &&
         getAfter(userPath(userId)).data.role == 'pharmacist' &&
         getAfter(userPath(userId)).data.get('disabled', false) == false &&
@@ -252,73 +256,89 @@ service cloud.firestore {
 
         allow get: if (isIdentityOwner(userId) &&
           (!exists(userPath(userId)) || get(userPath(userId)).data.get('disabled', false) != true)) || isAdmin();
-        allow create, update: if staging() && validChunk(request.resource.data);
+        allow create, update: if staging() && request.auth.token.get('verificationUpload', false) == true && validChunk(request.resource.data);
         allow delete: if staging() || canManageAccount(userId);
       }
     }
 
     // ─── Products, Brands, Categories (Catalog) ──────────────────
     match /products/{productId} {
-      allow read: if true;
-      allow create, delete: if isAdmin();
-      // Allow atomic stock decrement during client-side checkout transaction; all other edits are admin-only.
-      // Production note: move order creation & stock reservation to a trusted Cloud Function.
-      allow update: if isAdmin() || (
-        isAuthenticated() &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock', 'updatedAt']) &&
-        request.resource.data.stock is int &&
-        request.resource.data.stock >= 0 &&
-        request.resource.data.stock < resource.data.stock
-      );
+      allow read: if resource.data.active == true || isAdmin();
+      allow create, update: if isAdmin() &&
+        (!('stock' in request.resource.data) || (request.resource.data.stock is int && request.resource.data.stock >= 0)) &&
+        (!('price' in request.resource.data) || (request.resource.data.price is number && request.resource.data.price > 0));
+      allow delete: if isAdmin();
     }
 
     match /brands/{brandId} {
-      allow read: if true;
+      allow read: if resource.data.active == true || isAdmin();
       allow write: if isAdmin();
     }
 
     match /categories/{categoryId} {
-      allow read: if true;
+      allow read: if resource.data.active == true || isAdmin();
       allow write: if isAdmin();
     }
 
-    // ─── Orders Collection ────────────────────────────────────────
+    match /adminEvents/{eventId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && request.resource.data.keys().hasOnly(['actor', 'action', 'target', 'at']) &&
+        request.resource.data.at == request.time && request.resource.data.actor == request.auth.uid &&
+        request.resource.data.target is string && request.resource.data.target.size() > 0 && request.resource.data.target.size() <= 256 &&
+        request.resource.data.action in ['account.role', 'account.status', 'account.delete', 'pharmacist.review',
+          'product.create', 'product.update', 'product.delete', 'stock.update', 'order.status', 'order.delete',
+          'consultation.delete', 'doctor.delete', 'brand.delete', 'category.delete', 'intake.read'] &&
+        (request.resource.data.action != 'order.delete' ||
+          (eventId == 'order-delete-' + request.resource.data.target &&
+           exists(/databases/$(database)/documents/orders/$(request.resource.data.target)) &&
+           !existsAfter(/databases/$(database)/documents/orders/$(request.resource.data.target))));
+    }
+
     match /orders/{orderId} {
-      allow read: if (isAuthenticated() && resource.data.userId == request.auth.uid) || isAdmin();
-      // Validate required fields, positive totals, and initial 'pending' status
-      allow create: if isAuthenticated() &&
-        request.resource.data.userId == request.auth.uid &&
-        request.resource.data.status == 'pending' &&
-        request.resource.data.items is list &&
-        request.resource.data.items.size() > 0 &&
-        request.resource.data.items.size() <= 50 &&
-        request.resource.data.subtotal is number &&
-        request.resource.data.subtotal > 0 &&
-        request.resource.data.total is number &&
-        request.resource.data.total == request.resource.data.subtotal &&
-        request.resource.data.customerInfo is map &&
-        request.resource.data.customerInfo.fullName is string &&
-        request.resource.data.customerInfo.fullName.size() > 0 &&
-        request.resource.data.customerInfo.phone is string &&
-        request.resource.data.customerInfo.phone.size() >= 8 &&
-        request.resource.data.customerInfo.address is string &&
-        request.resource.data.customerInfo.address.size() > 0 &&
-        request.resource.data.customerInfo.city is string &&
-        request.resource.data.customerInfo.city.size() > 0;
-      // Customer can cancel a pending order; admin can update order status
-      allow update: if (isAuthenticated() && resource.data.userId == request.auth.uid &&
-                        resource.data.status == 'pending' && request.resource.data.status == 'cancelled' &&
-                        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']))
-                    || isAdmin();
-      allow delete: if isAdmin();
+      function transition(before, after) {
+        return (before == 'pending' && after in ['confirmed', 'cancelled']) ||
+          (before == 'confirmed' && after in ['processing', 'cancelled']) ||
+          (before == 'processing' && after in ['shipped', 'cancelled']) ||
+          (before == 'shipped' && after in ['delivered', 'cancelled']);
+      }
+      function audited(eventId, action) {
+        let event = getAfter(/databases/$(database)/documents/adminEvents/$(eventId)).data;
+        return event.action == action && event.actor == request.auth.uid && event.at == request.time &&
+          event.target == orderId;
+      }
+      allow read: if isAdmin() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      // A trusted checkout transaction creates the order and reserves its stock together.
+      allow create: if false;
+      allow update: if isAdmin() && request.resource.data.updatedAt == request.time &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+        transition(resource.data.status, request.resource.data.status) &&
+        audited('order-status-' + orderId + '-' + request.resource.data.status, 'order.status');
+      allow delete: if isAdmin() && audited('order-delete-' + orderId, 'order.delete');
     }
 
     // ─── Consultations Collection ─────────────────────────────────
+    match /consultationLimits/{userId} {
+      function validStart(next) {
+        return next.keys().hasOnly(['sessionId','at','t1','t2','t3','t4']) &&
+          next.at == request.time && next.sessionId is string && next.sessionId.matches('[A-Za-z0-9]{20}') &&
+          !exists(/databases/$(database)/documents/consultations/$(next.sessionId)) &&
+          getAfter(/databases/$(database)/documents/consultations/$(next.sessionId)).data.customerId == userId;
+      }
+      allow get: if isOwner(userId);
+      allow create: if isOwner(userId) && validStart(request.resource.data) &&
+        request.resource.data.t1 == null && request.resource.data.t2 == null &&
+        request.resource.data.t3 == null && request.resource.data.t4 == null;
+      allow update: if isOwner(userId) && validStart(request.resource.data) &&
+        request.resource.data.t1 == resource.data.at && request.resource.data.t2 == resource.data.t1 &&
+        request.resource.data.t3 == resource.data.t2 && request.resource.data.t4 == resource.data.t3 &&
+        (resource.data.t4 == null || request.time >= resource.data.t4 + duration.value(60, 's'));
+    }
+
     match /consultations/{consultationId} {
       // Restricted: owning customer, assigned pharmacist, approved pharmacists viewing waiting queue, or admin
       allow read: if isAuthenticated() && (
         resource.data.customerId == request.auth.uid ||
-        resource.data.pharmacistId == request.auth.uid ||
+        (resource.data.pharmacistId == request.auth.uid && isApprovedPharmacist()) ||
         (isApprovedPharmacist() && resource.data.status == 'waiting' && resource.data.queueVersion == 2) ||
         isAdmin()
       );
@@ -345,8 +365,10 @@ service cloud.firestore {
         request.resource.data.rejectedBy.size() == 0 &&
         request.resource.data.startedAt is string &&
         request.resource.data.endedAt == '' &&
-        request.resource.data.createdAt is timestamp &&
-        request.resource.data.updatedAt is timestamp;
+        request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time &&
+        getAfter(/databases/$(database)/documents/consultationLimits/$(request.auth.uid)).data.sessionId == consultationId &&
+        getAfter(/databases/$(database)/documents/consultationLimits/$(request.auth.uid)).data.at == request.time &&
+        getAfter(/databases/$(database)/documents/consultationPrivateData/$(consultationId)).data.consentVersion == 1;
 
       // Only the patient can add a score, once, to their own completed consultation.
       // This also applies when an administrator participates as the patient.
@@ -362,7 +384,7 @@ service cloud.firestore {
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['patientRating']);
 
       allow update: if isAdmin() &&
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['patientRating']);
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['patientRating', 'notes', 'pharmacistReport']);
 
       // Customers may cancel their own request or end their own active call.
       allow update: if isOwner(resource.data.customerId) && (
@@ -400,7 +422,7 @@ service cloud.firestore {
         getAfter(/databases/$(database)/documents/pharmacistProfiles/$(request.auth.uid)).data.availability == 'busy' &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pharmacistId', 'pharmacistName', 'status', 'startedAt', 'updatedAt']);
 
-      // Check approval only once across lifecycle, notes, reports and referral writes.
+      // Check approval only once across lifecycle, reports and referral writes.
       allow update: if isApprovedPharmacist() && resource.data.pharmacistId == request.auth.uid && (
         (resource.data.status == 'ringing' &&
          request.resource.data.status == 'inCall' &&
@@ -415,14 +437,10 @@ service cloud.firestore {
          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'pharmacistId', 'pharmacistName', 'rejectedBy', 'updatedAt'])) ||
         (resource.data.status in ['inCall', 'accepted'] &&
          request.resource.data.status == 'ended' &&
-         request.resource.data.notes is string && request.resource.data.notes.size() <= 5000 &&
-         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'endedAt', 'duration', 'notes', 'updatedAt'])) ||
-        (resource.data.status in ['inCall', 'ended'] &&
-         request.resource.data.notes is string &&
-         request.resource.data.notes.size() <= 5000 &&
-         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['notes', 'updatedAt'])) ||
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'endedAt', 'duration', 'updatedAt'])) ||
         // Assigned pharmacist can add or update the after-call clinical report.
         (resource.data.status == 'ended' &&
+         get(/databases/$(database)/documents/consultationPrivateData/$(consultationId)).data.consentVersion == 1 &&
          request.resource.data.get('pharmacistReport', null) is map &&
          request.resource.data.pharmacistReport.keys().hasOnly(['problem', 'treatment', 'updatedAt']) &&
          request.resource.data.pharmacistReport.updatedAt is string &&
@@ -447,12 +465,14 @@ service cloud.firestore {
     match /consultationPrivateData/{consultationId} {
       allow read: if isAdmin() || (isAuthenticated() && (
         resource.data.customerId == request.auth.uid ||
-        get(/databases/$(database)/documents/consultations/$(consultationId)).data.pharmacistId == request.auth.uid
+        (isApprovedPharmacist() && get(/databases/$(database)/documents/consultations/$(consultationId)).data.pharmacistId == request.auth.uid)
       ));
       allow create: if isAuthenticated() &&
         request.resource.data.keys().hasOnly([
-          'consultationId', 'customerId', 'customerIntake', 'customerSkinSummary', 'createdAt'
+          'consultationId', 'customerId', 'customerIntake', 'customerSkinSummary', 'createdAt', 'consentVersion'
         ]) &&
+        !exists(/databases/$(database)/documents/consultations/$(consultationId)) &&
+        request.resource.data.consentVersion == 1 && request.resource.data.createdAt == request.time &&
         request.resource.data.consultationId == consultationId &&
         request.resource.data.customerId == request.auth.uid &&
         getAfter(/databases/$(database)/documents/consultations/$(consultationId)).data.customerId == request.auth.uid &&
@@ -477,7 +497,8 @@ service cloud.firestore {
            request.resource.data.customerSkinSummary.skinConcerns.size() <= 20 &&
            request.resource.data.customerSkinSummary.allergies is list &&
            request.resource.data.customerSkinSummary.allergies.size() <= 20));
-      allow update: if isAdmin();
+      allow update: if isAdmin() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['customerIntake', 'customerSkinSummary']);
       allow delete: if isAdmin();
     }
 
@@ -490,13 +511,13 @@ service cloud.firestore {
       }
 
       function isAssignedPharmacist() {
-        return isAuthenticated() &&
+        return isApprovedPharmacist() &&
           get(/databases/$(database)/documents/consultations/$(signalingId)).data.pharmacistId == request.auth.uid &&
           get(/databases/$(database)/documents/consultations/$(signalingId)).data.status == 'inCall';
       }
 
-      allow read: if isAdmin() || isCaller() || isAssignedPharmacist();
-      allow create: if isAdmin() || (isCaller() &&
+      allow read: if isCaller() || isAssignedPharmacist();
+      allow create: if (isCaller() &&
         get(/databases/$(database)/documents/consultations/$(signalingId)).data.status == 'inCall' &&
         request.resource.data.keys().hasOnly([
           'consultationId', 'status', 'offer', 'answer', 'callerCandidates',
@@ -506,9 +527,9 @@ service cloud.firestore {
         request.resource.data.status == 'calling' &&
         request.resource.data.offer == null &&
         request.resource.data.answer == null &&
-        request.resource.data.callerCandidates is list &&
-        request.resource.data.calleeCandidates is list);
-      allow update: if isAdmin() || (
+        request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time &&
+        request.resource.data.callerCandidates == [] && request.resource.data.calleeCandidates == []);
+      allow update: if (
         isAuthenticated() && (
           (isCaller() &&
            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['offer', 'callerCandidates', 'updatedAt']) &&
@@ -540,11 +561,10 @@ service cloud.firestore {
     match /skincareRoutines/{routineId} {
       allow read: if isAuthenticated() && (
         resource.data.customerId == request.auth.uid ||
-        resource.data.pharmacistId == request.auth.uid ||
+        (resource.data.pharmacistId == request.auth.uid && isApprovedPharmacist()) ||
         isAdmin()
       );
-      allow create: if isApprovedPharmacist() || isAdmin();
-      allow update, delete: if (isAuthenticated() && resource.data.pharmacistId == request.auth.uid) || isAdmin();
+      allow create, update, delete: if isAdmin();
     }
 
     // ─── Contact Messages Collection ──────────────────────────────
@@ -573,7 +593,7 @@ service cloud.firestore {
     match /doctorAppointments/{appointmentId} {
       allow read: if isAdmin() || assignedDoctor(resource.data.doctorId) || (isAuthenticated() && (
         resource.data.customerId == request.auth.uid ||
-        resource.data.pharmacistId == request.auth.uid
+        (resource.data.pharmacistId == request.auth.uid && isApprovedPharmacist())
       ));
       allow create: if isApprovedPharmacist() &&
         request.resource.data.keys().hasOnly([

@@ -1,47 +1,56 @@
-import React, { useState, useEffect } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from 'react';
+import { Link, NavLink } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import {
-  ShoppingBag,
-  Globe,
-  User as UserIcon,
-  Menu,
-  X,
-  LogOut,
-  LayoutDashboard,
-  ClipboardList,
-} from 'lucide-react';
+import { ShoppingBag, Globe, User as UserIcon, Menu, X, LogOut, LayoutDashboard, ClipboardList } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCart } from '@/contexts/CartContext';
 import { cn } from '@/utils/helpers';
 
+const menuItem = 'flex items-center gap-3 rounded-xl px-3 py-2 text-start font-medium text-[var(--text-secondary)] hover:bg-burgundy-primary/5';
+const primaryAction = 'inline-flex items-center justify-center gap-2 rounded-xl bg-burgundy-primary px-4 py-2 font-semibold text-white hover:bg-burgundy-wine';
+
 export const Navbar: React.FC = () => {
   const { t } = useTranslation();
-  const location = useLocation();
   const { toggleLanguage, isRTL } = useLanguage();
   const { user, userProfile, logout } = useAuth();
   const { itemCount } = useCart();
-
-  const [isScrolled, setIsScrolled] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [userDropdownOpen, setUserDropdownOpen] = useState(false);
+  const [open, setOpen] = useState(false);
+  const disclosure = useRef<HTMLDivElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    const handleScroll = () => {
-      setIsScrolled(window.scrollY > 20);
+    if (!open) return;
+    const closeOutside = (event: Event) => {
+      if (event.target instanceof Node && !disclosure.current?.contains(event.target)) setOpen(false);
     };
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      toggle.current?.focus();
+    };
+    const desktop = window.matchMedia('(min-width: 64rem)');
+    const close = () => setOpen(false);
+    desktop.addEventListener('change', close);
+    window.addEventListener('popstate', close);
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('focusin', closeOutside);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      desktop.removeEventListener('change', close);
+      window.removeEventListener('popstate', close);
+      document.removeEventListener('pointerdown', closeOutside);
+      document.removeEventListener('focusin', closeOutside);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
 
-  // Close menus on route change
-  useEffect(() => {
-    setMobileMenuOpen(false);
-    setUserDropdownOpen(false);
-  }, [location.pathname]);
-
-  // EXACTLY FOUR MAIN NAVIGATION SECTIONS AS REQUIRED BY SPEC
+  // AuthContext resolves admin status from trusted identity claims.
+  const profile = user && userProfile?.uid === user.uid && !userProfile.disabled ? userProfile : null;
+  const admin = profile?.role === 'admin';
+  const portal = admin ? '/admin' : profile?.role === 'doctor' ? '/doctor' : profile?.role === 'pharmacist' ? '/pharmacist' : null;
+  const displayName = profile?.displayName || user?.displayName || t('nav.profile');
   const navLinks = [
     { name: t('nav.home'), path: '/' },
     { name: t('nav.store'), path: '/store' },
@@ -49,311 +58,121 @@ export const Navbar: React.FC = () => {
     { name: t('nav.contact'), path: '/contact' },
   ];
 
-  const isMasterAdmin =
-    user?.email?.toLowerCase().trim() === 'nevera@gmail.com' || userProfile?.role === 'admin';
-  const portal = userProfile?.role === 'doctor' ? '/doctor' : userProfile?.role === 'pharmacist' ? '/pharmacist' : null;
+  const authLinks = (
+    <>
+      <Link to="/login" className="inline-flex items-center justify-center rounded-xl px-3 py-2 font-medium text-[var(--text-secondary)] hover:bg-burgundy-primary/5">
+        {t('nav.login')}
+      </Link>
+      <Link to="/register" className={primaryAction}>{t('nav.register')}</Link>
+    </>
+  );
 
   return (
-    <header
-      className={cn(
-        'site-header fixed top-0 inset-x-0 z-40 transition-all duration-300',
-        isScrolled || mobileMenuOpen
-          ? 'bg-[var(--bg-surface)]/95 backdrop-blur-md shadow-sm border-b border-[var(--border-subtle)] py-3'
-          : 'bg-transparent py-4'
-      )}
-    >
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between gap-2">
-          {/* Logo & Brand Identity */}
-          <Link
-            to="/"
-            className="flex items-center gap-2 sm:gap-3 group rounded-xl p-1 min-w-0 shrink"
-          >
-            <div className="relative w-10 h-10 sm:w-11 sm:h-11 rounded-full overflow-hidden border-2 border-burgundy-primary/30 group-hover:border-burgundy-primary transition-colors shadow-sm bg-cream shrink-0">
-              <img
-                src="/nevera-icon.webp" width={160} height={160} alt=""
-                className="w-full h-full object-cover object-center"
-              />
-            </div>
-            <div className="flex flex-col min-w-0">
-              <span className="font-serif text-lg sm:text-2xl font-bold tracking-wider text-gradient-burgundy leading-tight truncate">
-                NEVERA
+    <header className="site-header fixed top-0 inset-x-0 z-40 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur-md shadow-sm">
+      <a href="#main-content" className="absolute start-4 top-2 z-10 flex -translate-y-[150%] items-center rounded-xl bg-burgundy-primary px-4 text-white focus:translate-y-0">
+        {t('nav.skip')}
+      </a>
+      <div className="mx-auto flex h-18 max-w-7xl items-center justify-between gap-2 px-4 sm:h-20 sm:px-6 lg:px-8">
+        <Link to="/" aria-label={`NEVERA · ${t('nav.home')}`} className="flex min-w-0 items-center gap-2 rounded-xl sm:gap-3">
+          <img src="/nevera-icon.webp" width={44} height={44} alt="" className="size-10 shrink-0 rounded-full border border-burgundy-primary/25 object-cover shadow-sm sm:size-11" />
+          <span className="flex min-w-0 flex-col">
+            <span lang="en" dir="ltr" className="truncate font-serif text-lg font-bold leading-tight tracking-wider text-gradient-burgundy sm:text-2xl">
+              NEVERA
+            </span>
+            <span className="hidden text-[10px] font-medium uppercase tracking-widest text-[var(--text-muted)] sm:block">
+              {t('shopUI.tagline')}
+            </span>
+          </span>
+        </Link>
+
+        <nav aria-label={t('nav.main')} className="hidden items-center gap-5 lg:flex xl:gap-8">
+          {navLinks.map(({ name, path }) => (
+            <NavLink key={path} to={path} className={({ isActive }) => cn(
+              'flex items-center justify-center border-b-2 text-sm font-medium transition-colors',
+              isActive ? 'border-burgundy-primary font-semibold text-burgundy-primary dark:text-cream' :
+                'border-transparent text-[var(--text-secondary)] hover:text-burgundy-primary dark:hover:text-cream'
+            )}>{name}</NavLink>
+          ))}
+        </nav>
+
+        <div className="flex shrink-0 items-center gap-1 text-sm sm:gap-2">
+          <button type="button" onClick={toggleLanguage}
+            className="flex items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] px-2 font-semibold text-[var(--text-secondary)] hover:bg-burgundy-primary/10 sm:px-3">
+            <span className="sr-only">{t('common.language.toggle')} </span>
+            <Globe className="hidden size-4 sm:block" aria-hidden="true" />
+            <span lang={isRTL ? 'en' : 'ar'} className="text-xs">{isRTL ? t('common.language.en') : t('common.language.ar')}</span>
+          </button>
+
+          <Link to="/cart" aria-label={itemCount ? t('nav.cart') + ' (' + itemCount + ')' : t('nav.cart')}
+            className="relative grid place-items-center rounded-xl text-[var(--text-secondary)] hover:bg-burgundy-primary/10">
+            <ShoppingBag className="size-5" aria-hidden="true" />
+            {itemCount > 0 && (
+              <span dir="ltr" className="absolute top-0 end-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-burgundy-primary px-1 text-[10px] font-bold text-white">
+                {itemCount > 99 ? '99+' : itemCount}
               </span>
-              <span className="hidden min-[380px]:block text-[8px] sm:text-[9px] uppercase tracking-widest text-burgundy-muted dark:text-burgundy-rose -mt-0.5 font-sans whitespace-nowrap">
-                {t('shopUI.tagline')}
-              </span>
-            </div>
+            )}
           </Link>
 
-          {/* EXACTLY FOUR MAIN SECTIONS: Desktop Nav */}
-          <nav className="hidden md:flex items-center gap-8">
-            {navLinks.map((link) => {
-              const isActive =
-                link.path === '/'
-                  ? location.pathname === '/'
-                  : location.pathname.startsWith(link.path);
-              return (
-                <Link
-                  key={link.path}
-                  to={link.path}
-                  className={cn(
-                    'relative flex items-center justify-center text-sm font-medium tracking-wide transition-colors py-1',
-                    isActive
-                      ? 'text-burgundy-primary dark:text-cream font-semibold'
-                      : 'text-[var(--text-secondary)] hover:text-burgundy-primary dark:hover:text-cream'
-                  )}
-                >
-                  {link.name}
-                  {isActive && (
-                    <span className="absolute bottom-0 inset-x-0 h-0.5 bg-burgundy-primary dark:bg-burgundy-rose rounded-full animate-scale-in" />
-                  )}
-                </Link>
-              );
-            })}
-          </nav>
+          {admin && (
+            <Link to="/admin" className={cn(primaryAction, 'max-lg:hidden')}>
+              <LayoutDashboard className="size-4" aria-hidden="true" />
+              {t('shopUI.admin')}
+            </Link>
+          )}
+          {!user && <div className="hidden items-center gap-2 lg:flex">{authLinks}</div>}
 
-          {/* Utility Actions (Theme, Language, Cart, User) */}
-          <div className="flex items-center gap-1 sm:gap-2.5 shrink-0">
-            {/* Language Switcher */}
-            <button
-              onClick={toggleLanguage}
-              aria-label={t('common.language.toggle')}
-              className="flex items-center gap-1 sm:gap-1.5 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)] hover:text-burgundy-primary hover:bg-burgundy-primary/10 transition-colors border border-[var(--border-subtle)]"
-            >
-              <Globe className="w-3.5 h-3.5 hidden sm:inline" />
-              <span>{t('shopUI.language')}</span>
-            </button>
-
-            {/* Shopping Cart */}
-            <Link
-              to="/cart"
-              aria-label={t('nav.cart')}
-              className="relative grid place-items-center p-1.5 sm:p-2 rounded-xl text-[var(--text-secondary)] hover:text-burgundy-primary hover:bg-burgundy-primary/10 transition-colors"
-            >
-              <ShoppingBag className="w-4 h-4 sm:w-5 sm:h-5" />
-              {itemCount > 0 && (
-                <span className="absolute top-0.5 end-0.5 w-4 h-4 rounded-full bg-burgundy-primary text-white text-[10px] font-bold flex items-center justify-center animate-scale-in shadow-sm">
-                  {itemCount > 99 ? '99+' : itemCount}
+          {/* One disclosure on small screens keeps all account actions reachable. */}
+          <div ref={disclosure} className={cn('lg:relative', !user && 'lg:hidden')}>
+            <button type="button" ref={toggle} onClick={() => setOpen(value => !value)} aria-expanded={open}
+              aria-controls={open ? 'site-menu' : undefined} className="flex items-center justify-center gap-2 rounded-xl text-[var(--text-secondary)] hover:bg-burgundy-primary/10 lg:px-2">
+              <span className="lg:hidden">
+                <span className="sr-only">{t('shopUI.menu')}</span>
+                {open ? <X className="size-6" aria-hidden="true" /> : <Menu className="size-6" aria-hidden="true" />}
+              </span>
+              {user && (
+                <span className="hidden items-center gap-2 lg:flex">
+                  <span aria-hidden="true" className="grid size-8 place-items-center rounded-full bg-burgundy-primary text-xs font-bold text-white">{displayName[0].toUpperCase()}</span>
+                  <span className="sr-only">{t('nav.accountMenu')}</span>
+                  <bdi className="hidden max-w-28 truncate font-medium xl:block">{displayName}</bdi>
                 </span>
               )}
-            </Link>
-
-            {/* Quick Admin Portal Button for Master Admin */}
-            {isMasterAdmin && (
-              <Link
-                to="/admin"
-                className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-burgundy-primary text-white hover:bg-burgundy-wine text-xs font-bold transition-all shadow-md active:scale-95 border border-burgundy-rose/30"
-              >
-                <LayoutDashboard className="w-3.5 h-3.5 text-cream" />
-                <span>{t('shopUI.admin')}</span>
-              </Link>
-            )}
-
-            {/* User Menu / Authentication */}
-            {user ? (
-              <div className="relative">
-                <button
-                  onClick={() => setUserDropdownOpen((prev) => !prev)}
-                  className="flex items-center gap-1.5 sm:gap-2 p-1 sm:p-1.5 rounded-xl border border-[var(--border-subtle)] hover:border-burgundy-primary/40 bg-[var(--bg-surface)] transition-all shadow-sm"
-                >
-                  <div className="w-7 h-7 rounded-full bg-burgundy-primary text-white flex items-center justify-center text-xs font-bold">
-                    {userProfile?.displayName ? userProfile.displayName[0].toUpperCase() : 'U'}
-                  </div>
-                  <span className="text-xs font-medium max-w-[90px] truncate hidden sm:inline text-[var(--text-primary)]">
-                    {userProfile?.displayName || user.email?.split('@')[0]}
-                  </span>
-                </button>
-
-                {/* Dropdown Menu */}
-                {userDropdownOpen && (
-                  <div
-                    className="absolute end-0 mt-2 w-56 max-w-[calc(100vw-1.5rem)] rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-color)] shadow-xl py-2 z-50 animate-scale-in text-start"
-                    onClick={() => setUserDropdownOpen(false)}
-                  >
-                    <div className="px-4 py-2 border-b border-[var(--border-subtle)]">
-                      <p className="text-xs font-semibold text-[var(--text-primary)] truncate">
-                        {userProfile?.displayName || user.displayName || 'User'}
-                      </p>
-                      <p className="text-[11px] text-[var(--text-muted)] truncate">
-                        {user.email}
-                      </p>
-                      {isMasterAdmin ? (
-                        <span className="inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-burgundy-primary text-white uppercase tracking-wider shadow-sm">
-                          {t('shopDetail.administrator')}
-                        </span>
-                      ) : userProfile?.role && userProfile.role !== 'customer' ? (
-                        <span className="inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-burgundy-primary/10 text-burgundy-primary dark:text-burgundy-rose uppercase">
-                          {userProfile.role === 'doctor' ? (isRTL ? 'طبيب' : 'Doctor') : t('shopDetail.pharmacist')}
-                        </span>
-                      ) : null}
-                    </div>
-
-                    <div className="py-1">
-                      {isMasterAdmin && (
-                        <Link
-                          to="/admin"
-                          className="flex items-center gap-2 px-3 py-2 text-xs font-bold text-white bg-burgundy-primary hover:bg-burgundy-wine rounded-xl mx-2 my-1.5 transition-all shadow-sm"
-                        >
-                          <LayoutDashboard className="w-4 h-4" />
-                          <span>Admin Control Center</span>
-                        </Link>
-                      )}
-
-                      <Link
-                        to="/profile"
-                        className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-[var(--text-secondary)] hover:text-burgundy-primary hover:bg-burgundy-primary/5 transition-colors"
-                      >
-                        <UserIcon className="w-4 h-4" />
-                        {t('nav.profile')}
-                      </Link>
-
-                      <Link
-                        to="/orders"
-                        className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-[var(--text-secondary)] hover:text-burgundy-primary hover:bg-burgundy-primary/5 transition-colors"
-                      >
-                        <ClipboardList className="w-4 h-4" />
-                        {t('nav.myOrders')}
-                      </Link>
-
-                      {portal && !isMasterAdmin && (
-                        <Link
-                          to={portal}
-                          className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-burgundy-primary dark:text-burgundy-rose hover:bg-burgundy-primary/10 transition-colors font-semibold"
-                        >
-                          <LayoutDashboard className="w-4 h-4" />
-                          {t('nav.dashboard')}
-                        </Link>
-                      )}
-                    </div>
-
-                    <div className="border-t border-[var(--border-subtle)] pt-1">
-                      <button
-                        onClick={logout}
-                        className="w-full flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
-                      >
-                        <LogOut className="w-4 h-4" />
-                        {t('nav.logout')}
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="hidden min-[481px]:flex items-center gap-1.5 sm:gap-2">
-                <Link
-                  to="/login"
-                  className="text-xs font-medium px-3 py-2 rounded-xl text-[var(--text-secondary)] hover:text-burgundy-primary transition-colors hidden sm:inline-flex sm:items-center"
-                >
-                  {t('nav.login')}
-                </Link>
-                <Link
-                  to="/register"
-                  className="inline-flex items-center text-[11px] sm:text-xs font-semibold px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-burgundy-primary text-white hover:bg-burgundy-wine transition-all shadow-sm whitespace-nowrap"
-                >
-                  {t('nav.register')}
-                </Link>
-              </div>
-            )}
-
-            {/* Mobile Hamburger Button */}
-            <button
-              onClick={() => setMobileMenuOpen((prev) => !prev)}
-              aria-label={t('shopUI.menu')}
-              aria-expanded={mobileMenuOpen}
-              className="md:hidden grid place-items-center shrink-0 p-1.5 sm:p-2 rounded-xl text-[var(--text-secondary)] hover:text-burgundy-primary hover:bg-burgundy-primary/10 transition-colors"
-            >
-              {mobileMenuOpen ? <X className="w-5 h-5 sm:w-6 sm:h-6" /> : <Menu className="w-5 h-5 sm:w-6 sm:h-6" />}
             </button>
+
+            {open && (
+              <div id="site-menu" onClick={event => { if (event.target instanceof Element && event.target.closest('a,button')) setOpen(false); }}
+                className="absolute inset-x-0 top-full flex max-h-[calc(100dvh-5rem)] flex-col gap-2 overflow-y-auto border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 text-start shadow-xl lg:inset-x-auto lg:end-0 lg:mt-2 lg:w-64 lg:rounded-2xl lg:p-3">
+                <nav aria-label={t('nav.main')} className="flex flex-col gap-1 border-b border-[var(--border-subtle)] pb-2 lg:hidden">
+                  {navLinks.map(({ name, path }) => (
+                    <NavLink key={path} to={path} className={({ isActive }) => cn(menuItem, isActive && 'bg-burgundy-primary/10 font-semibold')}>
+                      {name}
+                    </NavLink>
+                  ))}
+                </nav>
+                {user ? (
+                  <>
+                    <div className="px-3 py-1">
+                      <p className="truncate font-semibold text-[var(--text-primary)]"><bdi>{displayName}</bdi></p>
+                      <p className="truncate text-xs text-[var(--text-muted)]"><bdi dir="ltr">{user.email}</bdi></p>
+                    </div>
+                    {portal && (
+                      <Link to={portal} className={cn(primaryAction, admin && 'lg:hidden')}>
+                        <LayoutDashboard className="size-4" aria-hidden="true" />
+                        {admin ? t('shopUI.admin') : t('nav.dashboard')}
+                      </Link>
+                    )}
+                    <Link to="/profile" className={menuItem}><UserIcon className="size-4" aria-hidden="true" />{t('nav.profile')}</Link>
+                    <Link to="/orders" className={menuItem}><ClipboardList className="size-4" aria-hidden="true" />{t('nav.myOrders')}</Link>
+                    <button type="button" onClick={() => void logout().catch(() => toast.error(t('common.errorMessage')))}
+                      className="flex items-center gap-3 rounded-xl px-3 py-2 font-medium text-rose-800 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-950/30">
+                      <LogOut className="size-4" aria-hidden="true" />{t('nav.logout')}
+                    </button>
+                  </>
+                ) : authLinks}
+              </div>
+            )}
           </div>
         </div>
       </div>
-
-      {/* Mobile Drawer (FOUR MAIN SECTIONS ONLY + Account Quick Links) */}
-      {mobileMenuOpen && (
-        <div className="md:hidden absolute inset-x-0 top-full max-h-[calc(100vh-4.5rem)] overflow-y-auto bg-[var(--bg-surface)] border-b border-[var(--border-color)] shadow-xl animate-slide-down">
-          <div className="px-5 py-5 flex flex-col gap-3">
-            {navLinks.map((link) => {
-              const isActive =
-                link.path === '/'
-                  ? location.pathname === '/'
-                  : location.pathname.startsWith(link.path);
-              return (
-                <Link
-                  key={link.path}
-                  to={link.path}
-                  className={cn(
-                    'text-base font-medium py-2.5 px-3 rounded-xl transition-colors',
-                    isActive
-                      ? 'bg-burgundy-primary/10 text-burgundy-primary font-semibold'
-                      : 'text-[var(--text-primary)] hover:bg-stone-100 dark:hover:bg-stone-800'
-                  )}
-                >
-                  {link.name}
-                </Link>
-              );
-            })}
-
-            {user ? (
-              <div className="pt-3 border-t border-[var(--border-subtle)] flex flex-col gap-2">
-                {isMasterAdmin && (
-                  <Link
-                    to="/admin"
-                    className="flex items-center gap-2 py-2.5 px-3 rounded-xl bg-burgundy-primary text-white font-semibold text-sm shadow-sm"
-                  >
-                    <LayoutDashboard className="w-4 h-4" />
-                    <span>{t('shopUI.admin')}</span>
-                  </Link>
-                )}
-                {portal && !isMasterAdmin && (
-                  <Link
-                    to={portal}
-                    className="flex items-center gap-2 py-2.5 px-3 rounded-xl bg-burgundy-primary/10 text-burgundy-primary font-semibold text-sm"
-                  >
-                    <LayoutDashboard className="w-4 h-4" />
-                    <span>{t('nav.dashboard')}</span>
-                  </Link>
-                )}
-                <Link
-                  to="/profile"
-                  className="flex items-center gap-2 py-2 px-3 rounded-xl text-sm text-[var(--text-secondary)] hover:bg-stone-100 dark:hover:bg-stone-800"
-                >
-                  <UserIcon className="w-4 h-4" />
-                  <span>{t('nav.profile')}</span>
-                </Link>
-                <Link
-                  to="/orders"
-                  className="flex items-center gap-2 py-2 px-3 rounded-xl text-sm text-[var(--text-secondary)] hover:bg-stone-100 dark:hover:bg-stone-800"
-                >
-                  <ClipboardList className="w-4 h-4" />
-                  <span>{t('nav.myOrders')}</span>
-                </Link>
-                <button
-                  onClick={logout}
-                  className="flex items-center gap-2 py-2 px-3 rounded-xl text-sm text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-start"
-                >
-                  <LogOut className="w-4 h-4" />
-                  <span>{t('nav.logout')}</span>
-                </button>
-              </div>
-            ) : (
-              <div className="pt-4 border-t border-[var(--border-subtle)] flex flex-col gap-2">
-                <Link
-                  to="/login"
-                  className="w-full text-center py-2.5 rounded-xl border border-burgundy-primary text-burgundy-primary font-medium text-sm"
-                >
-                  {t('nav.login')}
-                </Link>
-                <Link
-                  to="/register"
-                  className="w-full text-center py-2.5 rounded-xl bg-burgundy-primary text-white font-medium text-sm shadow-sm"
-                >
-                  {t('nav.register')}
-                </Link>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
     </header>
   );
 };

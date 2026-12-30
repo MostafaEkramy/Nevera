@@ -1,0 +1,51 @@
+export const storeExperienceEn = {
+  comingSoon: 'We’re preparing the collection. Get in touch if you have a question about a product.',
+  contact: 'Contact the team',
+  call: 'Voice consultation',
+  callSteps: [
+    'Sign in and describe your concern on the consultation page.',
+    'Send a request and wait for an available pharmacist to accept.',
+    'Allow microphone access to talk, then rate the call if you wish.',
+  ],
+  shop: 'Shopping',
+  shopSteps: [
+    'Once products are listed, check the details and add items to your cart.',
+    'Sign in, review the quantities and enter your delivery details.',
+    'Submit your order and track it in My Orders.',
+  ],
+  singleResult: '1 result',
+  results: '{{count}} results',
+  filterError: 'Some filters could not be loaded.',
+  moreError: 'We couldn’t load the next products.',
+  invalidPrice: 'The maximum price must be at least the minimum price.',
+  shareFailed: 'Couldn’t share this product. Copy the link from the address bar.',
+  image: 'Show image {{number}} of {{total}}',
+  pause: 'Pause product carousel',
+  play: 'Resume product carousel',
+};
+
+export const storeExperienceAr = {
+  comingSoon: 'نعمل على تجهيز التشكيلة. لأي استفسار عن منتج، يمكنك التواصل مع فريقنا.',
+  contact: 'تواصل معنا',
+  call: 'الاستشارة الصوتية',
+  callSteps: [
+    'بعد تسجيل الدخول، يمكنك وصف المشكلة في صفحة الاستشارة.',
+    'بعد إرسال الطلب، تبدأ المكالمة عند قبول أحد الصيادلة المتاحين.',
+    'يلزم السماح باستخدام الميكروفون للتحدث. يمكنك تقييم المكالمة بعد انتهائها.',
+  ],
+  shop: 'التسوق',
+  shopSteps: [
+    'عند توفر المنتجات، يمكنك مراجعة تفاصيل كل منتج وإضافته إلى السلة.',
+    'بعد تسجيل الدخول، يمكنك مراجعة الكميات وإدخال بيانات التوصيل.',
+    'بعد إرسال الطلب، يمكنك متابعة حالته في صفحة «طلباتي».',
+  ],
+  singleResult: 'نتيجة واحدة',
+  results: 'عدد النتائج {{count}}',
+  filterError: 'تعذّر تحميل بعض خيارات التصفية.',
+  moreError: 'تعذّر تحميل بقية المنتجات.',
+  invalidPrice: 'يجب ألا يقل أعلى سعر عن أدنى سعر.',
+  shareFailed: 'تعذّرت المشاركة. يمكنك نسخ رابط المنتج من شريط العنوان.',
+  image: 'عرض الصورة {{number}} من {{total}}',
+  pause: 'إيقاف حركة شريط المنتجات',
+  play: 'استئناف حركة شريط المنتجات',
+};

@@ -1,12 +1,11 @@
+import { logAdminAction } from './audit';
 import {
   collection,
   doc,
-  getDoc,
   getDocFromServer,
   getDocs,
   getDocsFromServer,
   writeBatch,
-  updateDoc,
   runTransaction,
   arrayUnion,
   query,
@@ -41,8 +40,10 @@ import type {
 export async function requestConsultation(
   customerId: string,
   customerSkinSummary: { skinType: string; skinConcerns: string[]; allergies: string[] } | undefined,
-  customerIntake: ConsultationIntake
+  customerIntake: ConsultationIntake,
+  consent: boolean
 ): Promise<string> {
+  if (consent !== true) throw new Error("Consultation consent required");
   const consultRef = doc(collection(db, 'consultations'));
   const now = new Date().toISOString();
 
@@ -64,27 +65,38 @@ export async function requestConsultation(
     rejectedBy: [],
   };
 
-  const batch = writeBatch(db);
-  batch.set(consultRef, {
-    ...newConsultation,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
+  // One rolling window per account. The database verifies all five timestamps
+  // against its own clock, including concurrent requests from separate tabs.
+  const gate = doc(db, 'consultationLimits', customerId);
+  await runTransaction(db, async batch => {
+    const prior = (await batch.get(gate)).data();
+    batch.set(gate, {
+      sessionId: consultRef.id, at: serverTimestamp(),
+      t1: prior?.at ?? null, t2: prior?.t1 ?? null,
+      t3: prior?.t2 ?? null, t4: prior?.t3 ?? null,
+    });
+    batch.set(consultRef, {
+      ...newConsultation,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'consultationPrivateData', consultRef.id), {
+      consultationId: consultRef.id,
+      customerId,
+      consentVersion: 1,
+      customerIntake,
+      ...(customerSkinSummary ? { customerSkinSummary } : {}),
+      createdAt: serverTimestamp(),
+    });
   });
-  batch.set(doc(db, 'consultationPrivateData', consultRef.id), {
-    consultationId: consultRef.id,
-    customerId,
-    customerIntake,
-    ...(customerSkinSummary ? { customerSkinSummary } : {}),
-    createdAt: serverTimestamp(),
-  });
-  await batch.commit();
 
   return consultRef.id;
 }
 
 export async function getConsultationIntake(consultationId: string) {
-  const snapshot = await getDoc(doc(db, 'consultationPrivateData', consultationId));
-  return snapshot.data()?.customerIntake as ConsultationIntake | undefined;
+  const snapshot = await getDocFromServer(doc(db, 'consultationPrivateData', consultationId));
+  const data = snapshot.data();
+  return { intake: data?.customerIntake as ConsultationIntake | undefined, reportConsent: data?.consentVersion === 1 };
 }
 
 export async function savePharmacistReport(
@@ -207,8 +219,7 @@ export async function releaseLegacyRing(consultationId: string, pharmacistId: st
 
 export async function endConsultation(
   consultationId: string,
-  durationSeconds: number,
-  notes?: string
+  durationSeconds: number
 ): Promise<void> {
   const consultRef = doc(db, 'consultations', consultationId);
   // Both participants may hang up together. Keep the first completed record.
@@ -223,7 +234,6 @@ export async function endConsultation(
         endedAt: new Date().toISOString(),
         duration: durationSeconds,
         updatedAt: serverTimestamp(),
-        ...(notes === undefined ? {} : { notes }),
       });
     }
   }).catch(async error => {
@@ -248,17 +258,6 @@ export async function rateConsultation(consultationId: string, stars: number) {
     if (!canRateConsultation(session, userId)) throw new Error('Consultation cannot be rated');
     tx.update(ref, { patientRating: stars });
     return 'submitted';
-  });
-}
-
-export async function addConsultationNotes(
-  consultationId: string,
-  notes: string
-): Promise<void> {
-  const consultRef = doc(db, 'consultations', consultationId);
-  await updateDoc(consultRef, {
-    notes,
-    updatedAt: serverTimestamp(),
   });
 }
 
@@ -292,14 +291,14 @@ export function subscribeToConsultationStatus(
     },
     (err) => {
       // The SDK retries transient failures. A terminal error ends the listener.
-      if (err.code !== 'permission-denied') console.error('Consultation subscription error:', err.code);
+      if (import.meta.env.DEV && err.code !== 'permission-denied') console.error('Consultation subscription error:', err.code);
       onUnavailable?.();
     }
   );
 }
 
 // Only the assigned pharmacist's room needs the separate clinical details.
-// Keep one listener for the assignment so notes, ratings and call-state changes
+// Keep one listener for the assignment so reports, ratings and call-state changes
 // do not re-fetch the intake. Admin corrections and deletions still propagate.
 export function subscribeToConsultation(
   consultationId: string,
@@ -308,7 +307,7 @@ export function subscribeToConsultation(
 ): Unsubscribe {
   const viewer = auth.currentUser?.uid;
   let session: Consultation;
-  let details: Pick<Consultation, 'customerIntake' | 'customerSkinSummary'> | undefined;
+  let details: Pick<Consultation, 'customerIntake' | 'customerSkinSummary' | 'reportConsent'> | undefined;
   let stopIntake: Unsubscribe | undefined;
 
   const clearIntake = () => {
@@ -340,13 +339,14 @@ export function subscribeToConsultation(
       const record = snap.data();
       const data = record?.customerId === session.customerId ? record : undefined;
       details = {
+        reportConsent: data?.consentVersion === 1,
         ...(data?.customerIntake ? { customerIntake: data.customerIntake } : {}),
         ...(data?.customerSkinSummary ? { customerSkinSummary: data.customerSkinSummary } : {}),
       };
       onUpdate({ ...session, ...details });
     }, err => {
       clearIntake();
-      if (err.code !== 'permission-denied') console.warn('Consultation intake unavailable:', err.code);
+      if (import.meta.env.DEV && err.code !== 'permission-denied') console.warn('Consultation intake unavailable:', err.code);
       if (viewer === auth.currentUser?.uid) onUpdate(session);
     });
   }, () => {
@@ -379,7 +379,7 @@ export function subscribeToActiveConsultations(
       if (!snap.metadata.fromCache && !snap.metadata.hasPendingWrites) onUpdate(activeSessions(snap.docs));
     }, err => {
       if (indexed && err.code === 'failed-precondition') listen(false);
-      else console.warn('Could not read active consultations:', err.code);
+      else if (import.meta.env.DEV) console.warn('Could not read active consultations:', err.code);
     });
   };
   listen(true);
@@ -424,7 +424,7 @@ export function subscribeToWaitingQueue(
           return;
         }
         onUpdate([]);
-        console.warn('Waiting queue subscription error:', err.code);
+        if (import.meta.env.DEV) console.warn('Waiting queue subscription error:', err.code);
       }
     );
   };
@@ -508,6 +508,7 @@ export async function deleteConsultation(session: Consultation): Promise<boolean
     transaction.delete(doc(db, 'consultationPrivateData', id));
     transaction.delete(doc(db, 'callSignaling', id));
     transaction.delete(ref);
+    logAdminAction(transaction, 'consultation.delete', id);
     return true;
   });
 }
@@ -531,7 +532,7 @@ export function subscribeToAdminConsultations(
         const session = { ...entry.data(), id: entry.id } as Consultation;
         let intake = intakes.get(entry.id);
         if (!intake) {
-          intake = getDoc(doc(db, 'consultationPrivateData', entry.id))
+          intake = getDocFromServer(doc(db, 'consultationPrivateData', entry.id))
             .then(data => data.data()?.customerIntake as ConsultationIntake | undefined);
           intakes.set(entry.id, intake);
         }
@@ -588,19 +589,19 @@ export async function getConsultationHistory(
     const consultations = await Promise.all(snap.docs.map(async (d) => {
       const consultation = { id: d.id, ...(d.data() as Omit<Consultation, 'id'>) };
       try {
-        const privateSnap = await getDoc(doc(db, 'consultationPrivateData', d.id));
+        const privateSnap = await getDocFromServer(doc(db, 'consultationPrivateData', d.id));
         if (privateSnap.exists()) {
           consultation.customerIntake = privateSnap.data().customerIntake;
           consultation.customerSkinSummary = privateSnap.data().customerSkinSummary;
         }
       } catch (error) {
-        console.warn('Could not read private intake for consultation:', d.id, error);
+        if (import.meta.env.DEV) console.warn('Could not read private intake for consultation:', d.id, error);
       }
       return consultation;
     }));
     return consultations.sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime());
   } catch (err) {
-    console.error('Error fetching consultation history:', err);
+    if (import.meta.env.DEV) console.error('Error fetching consultation history:', err);
     return [];
   }
 }
@@ -612,7 +613,7 @@ export async function getCustomerRoutines(customerId: string): Promise<SkincareR
     const snap = await getDocs(q);
     return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<SkincareRoutine, 'id'>) }));
   } catch (err) {
-    console.error('Error getting customer routines:', err);
+    if (import.meta.env.DEV) console.error('Error getting customer routines:', err);
     return [];
   }
 }

@@ -84,6 +84,7 @@ export const DashboardLayout: React.FC = () => {
       <aside
         className={cn(
           'fixed inset-y-0 start-0 z-50 w-64 bg-[var(--bg-surface)] border-e border-[var(--border-color)] flex flex-col transition-transform duration-300 ease-in-out lg:translate-x-0',
+          !sidebarOpen && 'invisible lg:visible',
           sidebarOpen
             ? 'translate-x-0'
             : isRTL
@@ -108,7 +109,8 @@ export const DashboardLayout: React.FC = () => {
           </Link>
           <button
             onClick={() => setSidebarOpen(false)}
-            className="lg:hidden p-1.5 rounded-lg text-[var(--text-muted)] hover:bg-burgundy-primary/10"
+            aria-label={t('common.close')}
+            className="lg:hidden size-11 shrink-0 grid place-items-center rounded-lg text-[var(--text-muted)] hover:bg-burgundy-primary/10"
           >
             <X className="w-5 h-5" />
           </button>
@@ -129,7 +131,7 @@ export const DashboardLayout: React.FC = () => {
                 to={item.path}
                 onClick={() => setSidebarOpen(false)}
                 className={cn(
-                  'flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all duration-200 text-start',
+                  'flex min-h-11 items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all duration-200 text-start',
                   isActive
                     ? 'bg-burgundy-primary text-white shadow-sm'
                     : 'text-[var(--text-secondary)] hover:bg-burgundy-primary/10 hover:text-burgundy-primary dark:hover:text-cream'
@@ -146,14 +148,14 @@ export const DashboardLayout: React.FC = () => {
         <div className="p-4 border-t border-[var(--border-subtle)] flex flex-col gap-2">
           <Link
             to="/"
-            className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-[var(--text-muted)] hover:text-burgundy-primary hover:bg-burgundy-primary/10 transition-colors"
+            className="flex min-h-11 items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-[var(--text-muted)] hover:text-burgundy-primary hover:bg-burgundy-primary/10 transition-colors"
           >
             <ArrowLeft className="w-4 h-4 rtl-flip" />
             <span>{t('store.title')} / {t('nav.home')}</span>
           </Link>
           <button
             onClick={handleLogout}
-            className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors text-start"
+            className="flex min-h-11 items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors text-start"
           >
             <LogOut className="w-4 h-4" />
             <span>{t('nav.logout')}</span>
@@ -168,27 +170,28 @@ export const DashboardLayout: React.FC = () => {
           <div className="flex items-center gap-3">
             <button
               onClick={() => setSidebarOpen(true)}
-              className="lg:hidden p-2 rounded-xl text-[var(--text-secondary)] hover:bg-burgundy-primary/10"
+              aria-label={t('shopUI.menu')} aria-expanded={sidebarOpen}
+              className="lg:hidden size-11 shrink-0 grid place-items-center rounded-xl text-[var(--text-secondary)] hover:bg-burgundy-primary/10"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <h1 className="text-sm sm:text-base font-semibold font-serif text-[var(--text-primary)]">
+            <p className="text-sm sm:text-base font-semibold font-serif text-[var(--text-primary)]">
               {role === 'admin' ? t('admin.dashboard.title') : role === 'doctor' ? doctorTitle : t('pharmacist.dashboard.title')}
-            </h1>
+            </p>
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
             {/* Language Switch */}
             <button
               onClick={toggleLanguage}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)] hover:bg-burgundy-primary/10 transition-colors border border-[var(--border-subtle)]"
+              className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)] hover:bg-burgundy-primary/10 transition-colors border border-[var(--border-subtle)]"
             >
               <Globe className="w-3.5 h-3.5" />
               <span>{language === 'en' ? 'عربي' : 'EN'}</span>
             </button>
 
             {/* User Info */}
-            <div className="flex items-center gap-2.5 ps-2 border-s border-[var(--border-subtle)]">
+            <div className="hidden sm:flex items-center gap-2.5 ps-2 border-s border-[var(--border-subtle)]">
               <div className="w-8 h-8 rounded-full bg-burgundy-primary text-white flex items-center justify-center text-xs font-bold shadow-sm">
                 {userProfile?.displayName ? userProfile.displayName[0].toUpperCase() : 'A'}
               </div>

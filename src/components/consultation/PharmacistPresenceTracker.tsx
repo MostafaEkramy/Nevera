@@ -49,7 +49,7 @@ export const PharmacistPresenceTracker: React.FC = () => {
         await onDisconnect(nextRef).remove();
         await set(nextRef, true);
       } catch (error) {
-        console.error('Unable to register pharmacist presence:', error);
+        if (import.meta.env.DEV) console.error('Unable to register pharmacist presence:', error);
       }
     });
 

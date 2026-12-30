@@ -5,6 +5,7 @@ import {
   reauthenticateWithCredential,
   signInWithEmailAndPassword,
   signOut,
+  sendEmailVerification,
   sendPasswordResetEmail,
   updateProfile as updateFirebaseProfile,
   type User as FirebaseUser,
@@ -53,6 +54,7 @@ async function submitRegistration(
     specialization?: string;
     yearsOfExperience?: number;
     verificationDocuments?: VerificationFiles;
+    verificationMethod?: 'contact';
   }
 ): Promise<User> {
   // Public registration must never grant administrator privileges. Admin
@@ -61,7 +63,13 @@ async function submitRegistration(
     ? 'pharmacist'
     : 'customer';
 
-  const files = safeRole === 'pharmacist' ? await prepareVerificationFiles(extraData?.verificationDocuments) : [];
+  const contactReview = safeRole === 'pharmacist' && extraData?.verificationMethod === 'contact';
+  if (contactReview && (extraData?.verificationDocuments || !extraData.phone?.trim() ||
+      !extraData.universityName?.trim() || !extraData.specialization?.trim())) {
+    throw new Error('Invalid contact application');
+  }
+  const files = safeRole === 'pharmacist' && !contactReview
+    ? await prepareVerificationFiles(extraData?.verificationDocuments) : [];
   const { user: fbUser, resumed } = await registrationIdentity(email, password, safeRole === 'pharmacist');
   const now = new Date().toISOString();
   const userData: User = {
@@ -90,18 +98,21 @@ async function submitRegistration(
           Array.from({ length: VERIFICATION_MAX_PARTS }, (_, index) => doc(parent, 'verificationChunks', kind + '-' + index)));
         await removeStagedParts(possibleParts);
       }
-      const descriptors = await addVerificationFiles(parent, files, batch, staged);
-      batch.set(parent, {
-        userId: fbUser.uid,
-        formatVersion: 2,
-        address: extraData?.address?.trim() || '',
-        ...descriptors,
-        createdAt: serverTimestamp(),
-      });
+      if (!contactReview) {
+        const descriptors = await addVerificationFiles(parent, files, batch, staged);
+        batch.set(parent, {
+          userId: fbUser.uid,
+          formatVersion: 2,
+          address: extraData?.address?.trim() || '',
+          ...descriptors,
+          createdAt: serverTimestamp(),
+        });
+      }
       const pharmacistData: PharmacistProfile = {
+        ...(contactReview ? { verificationMethod: 'contact' as const } : {}),
         userId: fbUser.uid,
         universityName: extraData?.universityName || '',
-        specialization: extraData?.specialization || 'Dermatological Skincare',
+        specialization: extraData?.specialization || '',
         yearsOfExperience: Number(extraData?.yearsOfExperience) || 0,
         status: 'pending',
         availability: 'offline',
@@ -173,8 +184,22 @@ export async function logoutUser(): Promise<void> {
   await signOut(auth);
 }
 
+// Send only after the application batch succeeds. Never roll back an account
+// because a mail provider is unavailable.
+export async function sendSignupVerification(uid: string, language: string) {
+  const current = auth.currentUser;
+  if (!current || current.uid !== uid || current.emailVerified) return;
+  auth.languageCode = language;
+  await sendEmailVerification(current);
+}
+
 export async function resetUserPassword(email: string): Promise<void> {
-  await sendPasswordResetEmail(auth, email);
+  try {
+    await sendPasswordResetEmail(auth, email);
+  } catch (error) {
+    const code = (error as { code?: string })?.code;
+    if (code !== 'auth/user-not-found' && code !== 'auth/user-disabled') throw error;
+  }
 }
 
 export async function getUserProfile(uid: string): Promise<User | null> {
@@ -184,16 +209,16 @@ export async function getUserProfile(uid: string): Promise<User | null> {
       return userDoc.data() as User;
     }
     return null;
-  } catch (error) {
-    console.error('Error fetching user profile:', error);
+  } catch {
     return null;
   }
 }
 
 export async function updateUserProfile(uid: string, data: Partial<User>): Promise<void> {
   const userRef = doc(db, 'users', uid);
-  // Never allow updating role or disabled status from client side directly
-  const { role: _role, disabled: _disabled, ...safeData } = data as Record<string, unknown>;
+  const safeData: Partial<User> = {};
+  if (typeof data.displayName === 'string') safeData.displayName = data.displayName.trim();
+  if (typeof data.phone === 'string') safeData.phone = data.phone.trim();
   await updateDoc(userRef, {
     ...safeData,
     updatedAt: serverTimestamp(),

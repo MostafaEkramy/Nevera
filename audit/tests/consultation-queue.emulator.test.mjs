@@ -6,7 +6,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { deleteApp, initializeApp } from 'firebase/app';
 import {
   connectFirestoreEmulator, doc, getDocFromServer, getFirestore,
-  setDoc, setLogLevel, terminate, updateDoc, serverTimestamp,
+  deleteDoc, setDoc, setLogLevel, terminate, updateDoc, serverTimestamp,
 } from 'firebase/firestore';
 import { appModules, localEndpoint } from './firebase-emulator.mjs';
 
@@ -57,7 +57,7 @@ async function setup(t) {
   const first = await register(), second = await register();
   return {
     admin, patient, customer, first, second,
-    request: () => customer.requestConsultation(patient.uid, undefined, intake),
+    request: () => customer.requestConsultation(patient.uid, undefined, intake, true),
     record: async id => (await getDocFromServer(doc(admin.db, 'consultations', id))).data(),
   };
 }
@@ -91,7 +91,7 @@ test('both pharmacists see the waiting call, only the first to accept can read t
   assert.equal(await winner.availability(), 'busy');
   assert.equal(await loser.availability(), 'available');
   assert.equal(await loser.accept(id), false);
-  assert.deepEqual(await winner.service.getConsultationIntake(id), intake);
+  assert.deepEqual(await winner.service.getConsultationIntake(id), { intake, reportConsent: true });
   await denied(loser.service.getConsultationIntake(id));
   assert.equal(await customer.cancelConsultationRequest(id), false);
   await winner.service.restorePharmacistAvailabilityIfIdle(winner.uid);
@@ -143,11 +143,40 @@ test('no automatic reservation, self call, non-atomic assignment or second simul
   const waiting = wins[0] ? other : id;
   assert.equal((await record(waiting)).status, 'waiting');
   assert.equal(await first.accept(waiting), false);
-  const own = await second.service.requestConsultation(second.uid, undefined, intake);
+  const own = await second.service.requestConsultation(second.uid, undefined, intake, true);
   assert.equal(await second.accept(own), false);
   await second.service.cancelConsultationRequest(own);
   await updateDoc(doc(admin.db, 'pharmacistProfiles', second.uid), { status: 'pending' });
   await denied(getDocFromServer(doc(second.db, 'consultations', waiting)));
   assert.equal(await second.accept(waiting), false);
   assert.equal((await record(waiting)).status, 'waiting');
+});
+
+test('consultation starts use a five-entry server clock window, with private counters', async t => {
+  const patient = await client(t, 'customer');
+  const other = await client(t, 'customer');
+  const service = await patient.service('consultations');
+  await assert.rejects(service.requestConsultation(patient.uid, undefined, intake, false), /consent/);
+  const start = () => service.requestConsultation(patient.uid, undefined, intake, true);
+  for (let i = 0; i < 5; i++) await start();
+  await denied(start());
+  await denied(getDocFromServer(doc(other.db, 'consultationLimits', patient.uid)));
+  await denied(updateDoc(doc(patient.db, 'consultationLimits', patient.uid), { t4: null }));
+});
+
+test('a session without a consent receipt remains readable without permitting new clinical text', async t => {
+  const { admin, patient, first, request, customer, record } = await setup(t);
+  const id = await request();
+  assert.equal(await first.accept(id), true);
+  await customer.endConsultation(id, 30);
+  const data = doc(admin.db, 'consultationPrivateData', id);
+  const receipt = (await getDocFromServer(data)).data();
+  await denied(updateDoc(data, { consentVersion: 2 }));
+  await deleteDoc(data);
+  await denied(setDoc(doc(patient.db, data.path), { ...receipt, createdAt: serverTimestamp() }));
+  const session = doc(first.db, 'consultations', id);
+  assert.equal((await getDocFromServer(session)).data().status, 'ended');
+  await denied(updateDoc(session, { notes: 'Test' }));
+  await denied(first.service.savePharmacistReport(id, { problem: 'Example', treatment: 'Example' }));
+  assert.equal((await record(id)).pharmacistReport, undefined);
 });

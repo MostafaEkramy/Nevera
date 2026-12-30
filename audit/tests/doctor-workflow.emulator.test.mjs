@@ -74,7 +74,7 @@ test('doctor creation, private assignments, referral and external prescriptions,
   const caller = await customer.service('consultations');
   const book = async () => {
     await consultations.restorePharmacistAvailabilityIfIdle(pharmacist.uid);
-    const sessionId = await caller.requestConsultation(customer.uid, undefined, { name: 'Fixture', age: 35, problem: 'Test' });
+    const sessionId = await caller.requestConsultation(customer.uid, undefined, { name: 'Fixture', age: 35, problem: 'Test' }, true);
     assert.ok(await consultations.acceptConsultation(sessionId, pharmacist.uid, 'Test pharmacist'));
     await caller.endConsultation(sessionId, 60);
     const session = (await getDocFromServer(doc(pharmacist.db, 'consultations', sessionId))).data();

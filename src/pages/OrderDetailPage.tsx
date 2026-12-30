@@ -1,9 +1,11 @@
+import { safeImageSrc } from '@/utils/safeImage';
 import { westernDigits } from '@/utils/digits';
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, MapPin, Phone, Calendar, PackageCheck, AlertCircle } from 'lucide-react';
+import { ArrowLeft, MapPin, Phone, Calendar } from 'lucide-react';
 import type { Order } from '@/types';
+import { useAuth } from '@/contexts/AuthContext';
 import { getOrder } from '@/services/orders';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { formatPrice, formatDate } from '@/utils/helpers';
@@ -15,15 +17,19 @@ export const OrderDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const { t } = useTranslation();
   const { language, isRTL } = useLanguage();
-  const [order, setOrder] = useState<Order | null>(null);
-  const [loading, setLoading] = useState(true);
+  const uid = useAuth().user?.uid;
+  const [result, setResult] = useState<{ id: string; uid: string; row: Order | null }>();
+  const loading = !!id && !!uid && (result?.id !== id || result.uid !== uid);
+  const order = uid && result?.uid === uid && result.id === id ? result.row : null;
 
   useEffect(() => {
-    if (!id) return;
+    if (!id || !uid) return;
+    let active = true;
     getOrder(id)
-      .then(setOrder)
-      .finally(() => setLoading(false));
-  }, [id]);
+      .then(row => { if (active) setResult({ id, uid, row }); })
+      .catch(() => { if (active) setResult({ id, uid, row: null }); });
+    return () => { active = false; };
+  }, [id, uid]);
 
   if (loading) {
     return (
@@ -95,7 +101,7 @@ export const OrderDetailPage: React.FC = () => {
               <div key={idx} className="py-4 flex items-center justify-between gap-4">
                 <div className="flex items-center gap-3">
                   <div className="w-14 h-14 rounded-xl overflow-hidden bg-stone-100 shrink-0 border border-[var(--border-subtle)]">
-                    <img src={item.productImage} alt="" className="w-full h-full object-cover" />
+                    <img src={safeImageSrc(item.productImage)} onError={e => { e.currentTarget.hidden = true; }} referrerPolicy="no-referrer" alt="" className="w-full h-full object-cover" />
                   </div>
                   <div>
                     <h4 className="font-serif text-sm font-semibold text-[var(--text-primary)]">

@@ -1,7 +1,7 @@
 import { westernDigits } from '@/utils/digits';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Award, Briefcase, Clock, ShieldCheck, Save } from 'lucide-react';
+import { ShieldCheck, Save } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import Input from '@/components/ui/Input';
 import Button from '@/components/ui/Button';

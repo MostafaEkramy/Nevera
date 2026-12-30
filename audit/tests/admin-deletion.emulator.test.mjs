@@ -6,7 +6,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { deleteApp, initializeApp } from 'firebase/app';
 import {
   connectFirestoreEmulator, deleteDoc, doc, getDocFromServer, getFirestore,
-  setDoc, setLogLevel, terminate, updateDoc,
+  serverTimestamp, setDoc, setLogLevel, terminate, updateDoc,
 } from 'firebase/firestore';
 import { appModules, localEndpoint } from './firebase-emulator.mjs';
 
@@ -17,11 +17,11 @@ async function client(t, role = 'admin', claims = {}) {
   const uid = randomUUID();
   const app = initializeApp({ projectId: 'demo-nevera-verification', apiKey: 'synthetic' }, uid);
   const db = getFirestore(app);
-  connectFirestoreEmulator(db, endpoint.hostname, Number(endpoint.port), {
+  connectFirestoreEmulator(db, endpoint.hostname, Number(endpoint.port), role === 'guest' ? {} : {
     mockUserToken: { sub: uid, admin: role === 'admin', ...claims },
   });
   t.after(async () => { await terminate(db); await deleteApp(app); });
-  if (role !== 'admin') {
+  if (role !== 'admin' && role !== 'guest') {
     await setDoc(doc(db, 'users', uid), {
       uid, email: claims.email || 'sample@example.invalid', displayName: 'Example',
       role, disabled: false, phone: '', photoURL: '',
@@ -34,6 +34,124 @@ async function client(t, role = 'admin', claims = {}) {
 const exists = async ref => (await getDocFromServer(ref)).exists();
 const denied = promise => assert.rejects(promise, { code: 'permission-denied' });
 const intake = { name: 'Example', age: 30, problem: 'Sample question' };
+
+async function checkAudit(admin, eventId, action, target) {
+  const ref = doc(admin.db, 'adminEvents', eventId);
+  const entry = (await getDocFromServer(ref)).data();
+  assert.deepEqual(Object.keys(entry).sort(), ['action', 'actor', 'at', 'target']);
+  assert.equal(entry.action, action);
+  assert.equal(entry.actor, admin.uid);
+  assert.equal(entry.target, target);
+  assert.ok(entry.at.toMillis() > 0);
+  return ref;
+}
+
+// Seed historical records on the loopback emulator only. An embedded legacy ID
+// may differ from the document key, even if new checkouts now validate IDs.
+async function seedOrder(userId, productId, status, embeddedId) {
+  const id = randomUUID().replaceAll('-', '').slice(0, 20);
+  const path = '/v1/projects/demo-nevera-verification/databases/(default)/documents/orders/' + id;
+  const now = new Date().toISOString();
+  const response = await fetch(new URL(path, endpoint), {
+    method: 'PATCH', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fields: {
+      id: { stringValue: embeddedId ?? id }, userId: { stringValue: userId }, status: { stringValue: status },
+      createdAt: { timestampValue: now }, updatedAt: { timestampValue: now },
+      subtotal: { integerValue: '20' }, total: { integerValue: '20' },
+      customerInfo: { mapValue: { fields: { fullName: { stringValue: 'Example' } } } },
+      items: { arrayValue: { values: [{ mapValue: { fields: {
+        productId: { stringValue: productId }, quantity: { integerValue: '2' }, price: { integerValue: '10' },
+      } } }] } },
+    } }),
+  });
+  assert.equal(response.ok, true);
+  return id;
+}
+
+test('only admins can delete any order status, without changing inventory or a different order', async t => {
+  const admin = await client(t);
+  const owner = await client(t, 'customer');
+  const other = await client(t, 'customer');
+  const pharmacist = await client(t, 'pharmacist');
+  const guest = await client(t, 'guest');
+  const api = await admin.service('orders');
+  const customer = await owner.service('orders');
+  const product = doc(admin.db, 'products', randomUUID());
+  await setDoc(product, { active: true, stock: 8 });
+  await setDoc(doc(admin.db, 'pharmacistProfiles', pharmacist.uid), {
+    userId: pharmacist.uid, status: 'approved', availability: 'offline',
+  });
+  const keep = await seedOrder(other.uid, product.id, 'pending');
+  const kept = doc(admin.db, 'orders', keep);
+  const original = (await getDocFromServer(kept)).data();
+  const statuses = ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'];
+  for (const status of statuses) {
+    const id = await seedOrder(owner.uid, product.id, status, status === 'pending' ? keep : undefined);
+    const ref = doc(admin.db, 'orders', id);
+    const row = (await api.getAllOrders()).find(order => order.id === id);
+    assert.equal(row?.status, status);
+    assert.equal((await api.getAllOrders(status)).find(order => order.id === id)?.userId, owner.uid);
+    assert.equal((await customer.getOrder(id))?.id, id);
+    assert.deepEqual((await customer.getUserOrders(owner.uid)).map(order => order.id), [id]);
+    if (status === 'pending') {
+      const dashboard = await (await admin.service('admin')).getAdminDashboardStats();
+      const recent = dashboard.recentOrders.find(item => item.id === id);
+      assert.equal(recent?.createdAt, row.createdAt);
+      assert.equal(new Date(recent.createdAt).toISOString(), row.createdAt);
+      for (const actor of [guest, other, pharmacist]) {
+        await denied(getDocFromServer(doc(actor.db, ref.path)));
+      }
+      for (const actor of [guest, owner, other, pharmacist]) {
+        await denied(deleteDoc(doc(actor.db, ref.path)));
+      }
+      await denied(customer.deleteOrder(row));
+      // Both halves must commit atomically, even for an administrator.
+      await denied(deleteDoc(ref));
+      await denied(setDoc(doc(admin.db, 'adminEvents', 'order-delete-' + id), {
+        actor: admin.uid, action: 'order.delete', target: id, at: serverTimestamp(),
+      }));
+      assert.equal(await exists(ref), true);
+    }
+    assert.equal(await api.deleteOrder(row), 'deleted');
+    assert.equal(await exists(ref), false);
+    const event = await checkAudit(admin, 'order-delete-' + id, 'order.delete', id);
+    if (status === 'pending') {
+      for (const actor of [guest, owner, other, pharmacist]) {
+        await denied(getDocFromServer(doc(actor.db, event.path)));
+      }
+      await denied(deleteDoc(event));
+      await denied(updateDoc(event, { target: keep }));
+    }
+    assert.equal((await api.getAllOrders()).some(order => order.id === id), false);
+    assert.deepEqual(await customer.getUserOrders(owner.uid), []);
+    assert.deepEqual((await getDocFromServer(kept)).data(), original);
+    assert.equal((await getDocFromServer(product)).data().stock, 8);
+  }
+  await deleteDoc(product);
+  assert.equal(await api.deleteOrder(await api.getOrder(keep)), 'deleted');
+});
+
+test('deletion requires fresh confirmation after a status change and only one concurrent delete wins', async t => {
+  const first = await client(t);
+  const second = await client(t);
+  const a = await first.service('orders');
+  const b = await second.service('orders');
+  const id = await seedOrder(randomUUID(), randomUUID(), 'pending');
+  const ref = doc(first.db, 'orders', id);
+  const stale = await a.getOrder(id);
+  await denied(updateDoc(ref, { status: 'confirmed', updatedAt: serverTimestamp() }));
+  await b.updateOrderStatus(id, 'confirmed');
+  await checkAudit(second, 'order-status-' + id + '-confirmed', 'order.status', id);
+  assert.equal(await a.deleteOrder(stale), 'changed');
+  assert.equal(await exists(doc(first.db, 'adminEvents', 'order-delete-' + id)), false);
+  assert.equal((await getDocFromServer(ref)).data().status, 'confirmed');
+  const current = await a.getOrder(id);
+  const outcomes = await Promise.all([a.deleteOrder(current), b.deleteOrder(current)]);
+  assert.deepEqual([...outcomes].sort(), ['deleted', 'missing']);
+  await checkAudit(outcomes[0] === 'deleted' ? first : second, 'order-delete-' + id, 'order.delete', id);
+  assert.equal(await exists(ref), false);
+  assert.equal(await a.deleteOrder(current), 'missing');
+});
 
 test('admin management protects the primary address, admin rows and the acting account before any delete', async t => {
   const actor = await client(t);
@@ -87,13 +205,35 @@ test('session deletion removes both histories, intake, report and signaling but 
     userId: pharmacist.uid, status: 'approved', availability: 'offline',
   });
   const customer = await patient.service('consultations');
-  const id = await customer.requestConsultation(patient.uid, undefined, intake);
+  const id = await customer.requestConsultation(patient.uid, undefined, intake, true);
   const session = doc(db, 'consultations', id);
   const privateData = doc(db, 'consultationPrivateData', id);
   const signaling = doc(db, 'callSignaling', id);
-  await updateDoc(session, { pharmacistId: pharmacist.uid, status: 'inCall', notes: 'Example notes' });
+  await updateDoc(session, { pharmacistId: pharmacist.uid, status: 'inCall' });
+  await denied(updateDoc(doc(pharmacist.db, session.path), { notes: 'Example notes' }));
+  await denied(updateDoc(session, { notes: 'Example notes' }));
+  await denied(updateDoc(privateData, { consentVersion: 2 }));
+  const caller = doc(patient.db, signaling.path);
+  const callee = doc(pharmacist.db, signaling.path);
+  const initial = {
+    consultationId: id, status: 'calling', offer: null, answer: null,
+    callerCandidates: [], calleeCandidates: [], createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+  };
+  await denied(setDoc(signaling, initial));
+  await setDoc(caller, initial);
+  await denied(getDocFromServer(signaling));
+  await updateDoc(caller, { offer: { type: 'offer', sdp: 'local' }, updatedAt: serverTimestamp() });
+  assert.equal((await getDocFromServer(callee)).data().offer.type, 'offer');
+  await updateDoc(callee, { answer: { type: 'answer', sdp: 'local' }, status: 'connected', updatedAt: serverTimestamp() });
+  assert.equal((await getDocFromServer(caller)).data().status, 'connected');
   await Promise.all([customer.endConsultation(id, 62), pharmacy.endConsultation(id, 61)]);
-  await setDoc(signaling, { consultationId: id, status: 'ended' });
+  await denied(getDocFromServer(caller));
+  await denied(getDocFromServer(callee));
+  // Closed signaling is private even from the admin UI. Check actual presence
+  // through the same loopback-only fixture channel used to seed legacy orders.
+  const signalingStatus = async () => (await fetch(new URL(
+    '/v1/projects/demo-nevera-verification/databases/(default)/documents/' + signaling.path, endpoint
+  ), { headers: { Authorization: 'Bearer owner' } })).status;
   const stale = (await getDocFromServer(session)).data();
   assert.equal(stale.status, 'ended');
   assert.ok([61, 62].includes(stale.duration));
@@ -117,7 +257,8 @@ test('session deletion removes both histories, intake, report and signaling but 
     await denied((await user.service('consultations')).deleteConsultation(current));
     for (const ref of [session, privateData, signaling]) {
       await denied(deleteDoc(doc(user.db, ref.path)));
-      assert.equal(await exists(ref), true);
+      if (ref === signaling) assert.equal(await signalingStatus(), 200);
+      else assert.equal(await exists(ref), true);
     }
   }
   let history;
@@ -143,7 +284,8 @@ test('session deletion removes both histories, intake, report and signaling but 
   await expectCount(1);
   assert.equal(await api.deleteConsultation(current), true);
   await expectCount(0);
-  for (const ref of [session, privateData, signaling]) assert.equal(await exists(ref), false);
+  for (const ref of [session, privateData]) assert.equal(await exists(ref), false);
+  assert.equal(await signalingStatus(), 404);
   assert.equal((await api.getConsultationHistory(patient.uid, 'customer')).length, 0);
   assert.equal((await api.getConsultationHistory(pharmacist.uid, 'pharmacist')).length, 0);
   await adminApi.removeDoctor(doctor.id);
@@ -156,7 +298,7 @@ test('session deletion removes both histories, intake, report and signaling but 
 test('live and waiting sessions are protected and legacy records need no signaling or intake', async t => {
   const { db, uid, service } = await client(t);
   const api = await service('consultations');
-  const id = await api.requestConsultation(uid, undefined, intake);
+  const id = await api.requestConsultation(uid, undefined, intake, true);
   const ref = doc(db, 'consultations', id);
   const record = (await getDocFromServer(ref)).data();
   for (const status of ['waiting', 'ringing', 'accepted', 'inCall']) {
@@ -168,7 +310,7 @@ test('live and waiting sessions are protected and legacy records need no signali
   await updateDoc(ref, { status: 'ended' });
   assert.equal(await api.deleteConsultation({ ...record, status: 'ended' }), true);
   for (const status of ['missed', 'cancelled', 'rejected', 'ended']) {
-    const legacyId = await api.requestConsultation(uid, undefined, intake);
+    const legacyId = await api.requestConsultation(uid, undefined, intake, true);
     const legacy = doc(db, 'consultations', legacyId);
     await updateDoc(legacy, { status, customerIntake: intake });
     await deleteDoc(doc(db, 'consultationPrivateData', legacyId));

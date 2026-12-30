@@ -65,9 +65,16 @@ function saveApplication(db, uid, counts, finalParts, overrides = {}) {
   return batch.commit();
 }
 
+test('normal accounts cannot stage or publish private verification files', async () => {
+  const uid = randomUUID();
+  const user = client(uid);
+  await denied(setDoc(chunk(user, uid, 'nationalId', 0), record('nationalId', 0)));
+  await denied(saveApplication(user, uid, [1, 1, 1], kinds.map(kind => record(kind, 0))));
+});
+
 test('a staged application can be finalized, then read only by its owner and a trusted admin', async () => {
   const uid = randomUUID();
-  const applicant = client(uid);
+  const applicant = client(uid, { verificationUpload: true });
   const admin = client(randomUUID(), { admin: true });
   const visitor = client();
   const otherUid = randomUUID();
@@ -97,7 +104,7 @@ test('a staged application can be finalized, then read only by its owner and a t
 
 test('an invalid manifest cannot finalize an account or publish partial metadata', async () => {
   const uid = randomUUID();
-  const applicant = client(uid);
+  const applicant = client(uid, { verificationUpload: true });
   const parts = kinds.map(kind => record(kind, 0));
   await denied(saveApplication(applicant, uid, [1, 1, 1], parts.slice(0, 2)));
   await denied(saveApplication(applicant, uid, [1, 1, 2], parts));

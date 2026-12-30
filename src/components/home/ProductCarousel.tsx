@@ -1,6 +1,6 @@
-import { useCallback, useLayoutEffect, useRef, type PointerEvent } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
 import ProductCard from '@/components/store/ProductCard';
 import { useLanguage } from '@/contexts/LanguageContext';
 import type { Product } from '@/types';
@@ -12,6 +12,8 @@ export default function ProductCarousel({ products }: { products: Product[] }) {
   const { t } = useTranslation();
   const { isRTL } = useLanguage();
   const viewport = useRef<HTMLDivElement>(null);
+  const [paused, setPaused] = useState(false);
+  const [reduced, setReduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const step = useRef(0);
   const slide = useRef<{ startedAt: number; distance: number; applied: number } | null>(null);
   const hovered = useRef(false);
@@ -80,7 +82,7 @@ export default function ProductCarousel({ products }: { products: Product[] }) {
     const observer = new IntersectionObserver(entries => {
       cancelAnimationFrame(frame);
       lastTime = performance.now();
-      if (entries[entries.length - 1].isIntersecting && !motion.matches) {
+      if (entries[entries.length - 1].isIntersecting && !motion.matches && !paused) {
         frame = requestAnimationFrame(tick);
       }
     });
@@ -88,7 +90,8 @@ export default function ProductCarousel({ products }: { products: Product[] }) {
       // Request a fresh visibility check when motion is enabled again.
       observer.disconnect();
       cancelAnimationFrame(frame);
-      if (motion.matches) slide.current = null;
+      setReduced(motion.matches);
+      if (motion.matches || paused) slide.current = null;
       else observer.observe(rail);
     };
     updatePlayback();
@@ -104,7 +107,7 @@ export default function ProductCarousel({ products }: { products: Product[] }) {
       step.current = 0;
       rail.style.removeProperty('max-width');
     };
-  }, [count, loop, sign, scrollToOffset]);
+  }, [count, loop, sign, scrollToOffset, paused]);
 
   const move = (direction: number) => {
     const rail = viewport.current;
@@ -112,7 +115,7 @@ export default function ProductCarousel({ products }: { products: Product[] }) {
     const current = slide.current;
     const remaining = current ? current.distance - current.applied : 0;
     const distance = direction * step.current + remaining;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (paused || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       scrollToOffset(rail, rail.scrollLeft * sign + distance);
       return;
     }
@@ -166,6 +169,13 @@ export default function ProductCarousel({ products }: { products: Product[] }) {
         })}
       </div>
       {loop && <>
+        {!reduced && (
+          <button type="button" onClick={() => setPaused(value => !value)}
+            className="absolute end-2 top-2 z-10 grid size-11 place-items-center rounded-full border border-[var(--border-color)] bg-[var(--bg-surface)] text-burgundy-primary shadow-sm hover:bg-blush"
+            aria-label={paused ? t('experience.play') : t('experience.pause')}>
+            {paused ? <Play className="size-4" aria-hidden="true" /> : <Pause className="size-4" aria-hidden="true" />}
+          </button>
+        )}
         <button type="button" className={`${buttonClass} start-2`} aria-label={t('common.previous')} onClick={() => move(-1)}>
           <ChevronLeft aria-hidden="true" className="rtl-flip size-5" />
         </button>

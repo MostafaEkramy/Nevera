@@ -33,7 +33,7 @@ export async function getContactMessages(): Promise<ContactMessage[]> {
     const snap = await getDocs(q);
     return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ContactMessage, 'id'>) }));
   } catch (err) {
-    console.error('Error fetching contact messages:', err);
+    if (import.meta.env.DEV) console.error('Error fetching contact messages:', err);
     try {
       const snap = await getDocs(collection(db, 'contactMessages'));
       return snap.docs

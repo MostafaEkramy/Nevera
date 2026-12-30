@@ -147,8 +147,8 @@ export const DoctorsManagement: React.FC = () => {
             <legend className="pe-2 text-sm font-bold">{ar ? 'بيانات دخول الطبيب' : 'Doctor sign-in'}</legend>
             <Input required type="email" name="loginEmail" autoComplete="off" maxLength={254} dir="ltr"
               label={ar ? 'البريد الإلكتروني للطبيب' : 'Doctor email'} />
-            <Input required type="password" name="loginPassword" minLength={10} maxLength={128} dir="ltr" autoComplete="new-password"
-              label={ar ? 'كلمة المرور (١٠ أحرف على الأقل)' : 'Password (at least 10 characters)'} />
+            <Input required type="password" name="loginPassword" minLength={15} maxLength={128} dir="ltr" autoComplete="new-password"
+              label={ar ? 'كلمة المرور (15 حرفًا على الأقل)' : 'Password (at least 15 characters)'} />
             <p className="text-sm leading-6 text-[var(--text-secondary)]">{ar ?
               'سلّم بيانات الدخول للطبيب بشكل خاص. لن تظهر كلمة المرور بعد الحفظ.' :
               'Give the sign-in details to the doctor privately. The password will not be shown again.'}</p>

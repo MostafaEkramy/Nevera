@@ -1,4 +1,6 @@
 # Environment variables
+.vercel/
+.firebase/
 .env
 .env*.local
 

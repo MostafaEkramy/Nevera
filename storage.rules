@@ -3,14 +3,14 @@ service firebase.storage {
   match /b/{bucket}/o {
     function isOwner(userId) {
       return request.auth != null && request.auth.uid == userId &&
-        (!firestore.exists(/databases/(default)/documents/users/$(userId)) ||
-         firestore.get(/databases/(default)/documents/users/$(userId)).data.get('disabled', false) != true);
+        firestore.exists(/databases/(default)/documents/users/$(userId)) &&
+        firestore.get(/databases/(default)/documents/users/$(userId)).data.get('disabled', true) == false;
     }
 
     function isAdmin() {
       return request.auth != null && (
-        request.auth.token.admin == true ||
-        (request.auth.token.email == 'nevera@gmail.com' && request.auth.token.email_verified == true)
+        request.auth.token.get('admin', false) == true ||
+        (request.auth.token.get('email', '') == 'nevera@gmail.com' && request.auth.token.get('email_verified', false) == true)
       ) && (
         !firestore.exists(/databases/(default)/documents/users/$(request.auth.uid)) ||
         firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.get('disabled', false) != true
@@ -18,10 +18,13 @@ service firebase.storage {
     }
 
     match /pharmacist-verifications/{userId}/{documentName} {
-      allow read: if isOwner(userId) || isAdmin();
+      // Only legacy files use this path. No list or overwrite permission.
+      allow get: if documentName in ['nationalId', 'syndicateCard', 'practiceLicense'] &&
+        (isOwner(userId) || isAdmin());
       allow create: if isOwner(userId) &&
+        request.auth.token.get('verificationUpload', false) == true &&
         documentName in ['nationalId', 'syndicateCard', 'practiceLicense'] &&
-        request.resource.size <= 10 * 1024 * 1024 &&
+        request.resource.size > 0 && request.resource.size <= 10 * 1024 * 1024 &&
         request.resource.contentType.matches('^(application/pdf|image/jpeg|image/png|image/webp)$');
       allow update: if false;
       allow delete: if isOwner(userId) || isAdmin();

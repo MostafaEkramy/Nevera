@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { cn } from '@/utils/helpers';
 
 export interface LoadingSpinnerProps {
@@ -15,6 +16,15 @@ export const LoadingSpinner: React.FC<LoadingSpinnerProps> = ({
   fullScreen = false,
   className,
 }) => {
+  const { t } = useTranslation();
+  const [showScreen, setShowScreen] = useState(false);
+  useEffect(() => {
+    if (!fullScreen) return;
+    const timer = window.setTimeout(() => setShowScreen(true), 160);
+    return () => window.clearTimeout(timer);
+  }, [fullScreen]);
+  if (fullScreen && !showScreen) return null;
+
   const sizeMap = {
     sm: 'w-5 h-5',
     md: 'w-8 h-8',
@@ -22,18 +32,19 @@ export const LoadingSpinner: React.FC<LoadingSpinnerProps> = ({
   };
 
   const content = (
-    <div className={cn('flex flex-col items-center justify-center gap-3 p-6', className)}>
+    <div role="status" className={cn('flex flex-col items-center justify-center gap-3 p-6', className)}>
       <Loader2
+        aria-hidden="true"
         className={cn(
           'animate-spin text-burgundy-primary dark:text-burgundy-rose',
           sizeMap[size]
         )}
       />
-      {message && (
+      {message ? (
         <p className="text-sm font-medium text-[var(--text-muted)] animate-pulse">
           {message}
         </p>
-      )}
+      ) : <span className="sr-only">{t('common.loading')}</span>}
     </div>
   );
 

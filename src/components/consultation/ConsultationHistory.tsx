@@ -23,6 +23,7 @@ function SessionRow({ session, expanded, toggle, draft, onDraftChange }: {
   const { language } = useLanguage();
   const panelId = useId();
   const [intake, setIntake] = useState(session.customerIntake);
+  const [reportConsent, setReportConsent] = useState(session.reportConsent === true);
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(!intake);
   const [attempt, setAttempt] = useState(0);
@@ -30,7 +31,7 @@ function SessionRow({ session, expanded, toggle, draft, onDraftChange }: {
   const ended = session.status === 'ended';
   const started = new Date(session.startedAt);
   const name = intake?.name || (session.customerName !== 'Client' && session.customerName);
-  const action = !ended ? t('pharmacist.history.view')
+  const action = !ended || !reportConsent ? t('pharmacist.history.view')
     : t(report ? 'pharmacist.reports.view' : 'pharmacist.reports.write');
 
   // The shared queue contains no patient names. Only fetch intake for this visible page.
@@ -38,7 +39,11 @@ function SessionRow({ session, expanded, toggle, draft, onDraftChange }: {
     if (session.customerIntake) return;
     let active = true;
     getConsultationIntake(session.id)
-      .then(data => { if (active) setIntake(data); })
+      .then(data => {
+        if (!active) return;
+        setIntake(data.intake);
+        setReportConsent(data.reportConsent);
+      })
       .catch(() => { if (active) setFailed(true); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -88,7 +93,8 @@ function SessionRow({ session, expanded, toggle, draft, onDraftChange }: {
               </Button>
             </div>
           )}
-          {loading ? <p role="status">{t('common.loading')}</p> : ended && !report ? (
+          {ended && !loading && !failed && !reportConsent && <p>{t('account.call.readOnly')}</p>}
+          {loading ? <p role="status">{t('common.loading')}</p> : ended && !report && reportConsent ? (
             <ConsultationReportForm session={{ ...session, customerIntake: intake }} draft={draft} onDraftChange={onDraftChange} />
           ) : (
             <dl className="grid gap-4 rounded-2xl bg-[var(--bg-muted)]/50 p-4 leading-6 sm:grid-cols-2">
@@ -121,7 +127,7 @@ function SessionRow({ session, expanded, toggle, draft, onDraftChange }: {
           {ended && (
             <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
               {session.doctorAppointmentId && <span>{t('pharmacist.reports.referred')}</span>}
-              {report && (
+              {report && reportConsent && (
                 <Link className="inline-flex min-h-11 items-center font-semibold text-burgundy-primary hover:underline dark:text-cream"
                   to="/pharmacist/consultation" state={{ consultationId: session.id }}>
                   {t('pharmacist.reports.update')}

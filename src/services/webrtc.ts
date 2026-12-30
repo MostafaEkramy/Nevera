@@ -110,7 +110,7 @@ export class WebRTCAudioService {
           [field]: arrayUnion(...batch),
           updatedAt: serverTimestamp(),
         }).catch(() => {
-          if (!this.isCleanedUp) console.warn('Could not publish audio connection candidates.');
+          if (import.meta.env.DEV && !this.isCleanedUp) console.warn('Could not publish audio connection candidates.');
         });
       });
       this.peerConnection.onicecandidate = (event) => {
@@ -134,8 +134,7 @@ export class WebRTCAudioService {
 
       return this.localStream;
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Could not access microphone';
-      this.onError?.(msg);
+      this.onError?.('Audio connection failed');
       throw err;
     }
   }
@@ -154,7 +153,7 @@ export class WebRTCAudioService {
           await this.peerConnection.addIceCandidate(new RTCIceCandidate(candidate));
         }
       } catch (e) {
-        console.warn('Error adding ICE candidate:', e);
+        if (import.meta.env.DEV) console.warn('Error adding ICE candidate:', e);
       }
     }
   }
@@ -203,7 +202,7 @@ export class WebRTCAudioService {
           const answerDesc = new RTCSessionDescription(data.answer);
           await this.peerConnection.setRemoteDescription(answerDesc);
         } catch (e) {
-          console.warn('Error setting remote answer:', e);
+          if (import.meta.env.DEV) console.warn('Error setting remote answer:', e);
         }
       }
 
@@ -248,7 +247,7 @@ export class WebRTCAudioService {
           });
         } catch (err) {
           this.answerSent = false;
-          console.error('Error answering WebRTC offer:', err);
+          if (import.meta.env.DEV) console.error('Error answering WebRTC offer:', err);
           this.onError?.('Failed to establish audio connection');
         }
       }

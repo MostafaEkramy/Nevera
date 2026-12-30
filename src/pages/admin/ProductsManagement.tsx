@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Plus, Edit2, Trash2, Package, Sparkles, Upload, X, Loader2 } from 'lucide-react';
+import { Plus, Edit2, Trash2, Upload, X, Loader2 } from 'lucide-react';
 import {
   getProduct,
   recoverProductImage,
@@ -73,9 +73,9 @@ export const ProductsManagement: React.FC = () => {
     setNameAr('');
     setDescription('');
     setDescriptionAr('');
-    setPrice('500');
-    setOriginalPrice('650');
-    setStock('25');
+    setPrice('');
+    setOriginalPrice('');
+    setStock('');
     setCategoryId(categories[0]?.id || '');
     setBrandId(brands[0]?.id || '');
     setImages([]);
@@ -133,6 +133,12 @@ export const ProductsManagement: React.FC = () => {
 
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
+    const validPrice = (amount: string) => /^\d+(?:\.\d{1,2})?$/.test(amount) && Number.isSafeInteger(Math.round(Number(amount) * 100));
+    if (!validPrice(price) || Number(price) <= 0 || (originalPrice && !validPrice(originalPrice)) ||
+        !stock || !Number.isSafeInteger(Number(stock)) || Number(stock) < 0) {
+      toast.error(t('admin.products.invalidValues'));
+      return;
+    }
     if (images.length === 0) {
       toast.error('يرجى رفع صورة واحدة على الأقل للمنتج / Please upload at least 1 product image');
       return;
@@ -155,7 +161,7 @@ export const ProductsManagement: React.FC = () => {
       };
 
       if (editingProduct) {
-        await updateProduct(editingProduct.id, payload);
+        await updateProduct(editingProduct.id, payload, editingProduct);
         toast.success(t('toast.productUpdated'));
       } else {
         await createProduct({
@@ -167,8 +173,8 @@ export const ProductsManagement: React.FC = () => {
 
       setModalOpen(false);
       loadData();
-    } catch {
-      toast.error(t('common.errorMessage'));
+    } catch (error) {
+      toast.error(t(error instanceof Error && error.message === 'changed' ? 'admin.products.stale' : 'common.errorMessage'));
     }
   };
 
@@ -190,6 +196,8 @@ export const ProductsManagement: React.FC = () => {
       setDeleting(false);
     }
   };
+
+  if (loading) return <p role="status">{t('common.loading')}</p>;
 
   return (
     <div className="flex flex-col gap-8 text-start">

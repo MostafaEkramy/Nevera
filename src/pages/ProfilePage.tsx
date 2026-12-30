@@ -2,16 +2,11 @@ import { westernDigits } from '@/utils/digits';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  User,
-  Heart,
-  ClipboardList,
   Save,
   ShoppingBag,
   Sparkles,
   Sun,
   Moon,
-  Clock,
-  Plus,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCart } from '@/contexts/CartContext';
@@ -20,7 +15,6 @@ import { getProduct } from '@/services/products';
 import { SKIN_TYPES, SKIN_CONCERNS } from '@/utils/constants';
 import type { SkincareRoutine, Product } from '@/types';
 import Input from '@/components/ui/Input';
-import Select from '@/components/ui/Select';
 import Button from '@/components/ui/Button';
 import toast from 'react-hot-toast';
 

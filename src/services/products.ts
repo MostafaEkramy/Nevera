@@ -1,290 +1,38 @@
 import {
   collection,
   doc,
-  getDoc,
-  getDocs,
-  setDoc,
-  updateDoc,
-  deleteDoc,
+  getDocFromServer,
+  getDocsFromServer,
   query,
   where,
+  runTransaction,
   serverTimestamp,
 } from 'firebase/firestore';
 import { cachedCatalog, invalidateCatalog } from './catalogCache';
 import { productThumbnail } from '@/utils/imageUpload';
+import { safeImageSrc } from '@/utils/safeImage';
 import { db } from './firebase';
+import { auditedWrite, logAdminAction } from './audit';
 import type { Product, Category, Brand } from '@/types';
-
-// Sample data only. Empty Firestore collections can be intentional after admin deletion.
-export const INITIAL_CATEGORIES: Omit<Category, 'id'>[] = [
-  {
-    name: 'Skincare',
-    nameAr: 'العناية بالبشرة',
-    description: 'Comprehensive medical and cosmetic skincare essentials',
-    descriptionAr: 'منتجات العناية بالبشرة الطبية والتجميلية المتكاملة',
-    icon: 'Sparkles',
-    parentId: null,
-    order: 1,
-    active: true,
-  },
-  {
-    name: 'Serums & Treatments',
-    nameAr: 'السيروم والعلاجات',
-    description: 'High-potency clinical serums and specialized skin treatments',
-    descriptionAr: 'سيرومات مركزة وعلاجات تخصصية لنضارة البشرة',
-    icon: 'Droplets',
-    parentId: null,
-    order: 2,
-    active: true,
-  },
-  {
-    name: 'Cleansers & Toners',
-    nameAr: 'الغسول والتونر',
-    description: 'Gentle clarifying facial cleansers and pH-balancing toners',
-    descriptionAr: 'غسول لطيف ومنظفات متوازنة للبشرة',
-    icon: 'Wind',
-    parentId: null,
-    order: 3,
-    active: true,
-  },
-  {
-    name: 'Moisturizers',
-    nameAr: 'المرطبات والكريمات',
-    description: 'Deep hydration creams and barrier-repairing emulsions',
-    descriptionAr: 'كريمات الترطيب الفائق وترميم حاجز البشرة',
-    icon: 'Heart',
-    parentId: null,
-    order: 4,
-    active: true,
-  },
-  {
-    name: 'Sun Protection',
-    nameAr: 'واقيات الشمس',
-    description: 'Broad-spectrum mineral and fluid SPF dermatological shields',
-    descriptionAr: 'واقيات شمس فيزيائية وكيميائية بمعايير طبية',
-    icon: 'Sun',
-    parentId: null,
-    order: 5,
-    active: true,
-  },
-  {
-    name: 'Haircare',
-    nameAr: 'العناية بالشعر',
-    description: 'Restorative peptide shampoos and scalp revitalizers',
-    descriptionAr: 'شامبو وماسكات لترميم بصيلات الشعر والفروة',
-    icon: 'Feather',
-    parentId: null,
-    order: 6,
-    active: true,
-  },
-];
-
-export const INITIAL_BRANDS: Omit<Brand, 'id'>[] = [
-  {
-    name: 'NEVERA Clinique',
-    nameAr: 'نيفيرا كلينيك',
-    logo: 'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=200&auto=format&fit=crop&q=80',
-    active: true,
-  },
-  {
-    name: 'La Roche-Posay',
-    nameAr: 'لاروش بوزيه',
-    logo: 'https://images.unsplash.com/photo-1556228720-195a672e8a03?w=200&auto=format&fit=crop&q=80',
-    active: true,
-  },
-  {
-    name: 'CeraVe Dermatological',
-    nameAr: 'سيرافي',
-    logo: 'https://images.unsplash.com/photo-1598440947619-2c35fc9aa908?w=200&auto=format&fit=crop&q=80',
-    active: true,
-  },
-  {
-    name: 'Vichy Laboratories',
-    nameAr: 'فيشي لابوراتوار',
-    logo: 'https://images.unsplash.com/photo-1620916566398-39f1143ab7be?w=200&auto=format&fit=crop&q=80',
-    active: true,
-  },
-  {
-    name: 'SkinCeuticals',
-    nameAr: 'سكينسوتيكالز',
-    logo: 'https://images.unsplash.com/photo-1608248597359-52e8d3568c07?w=200&auto=format&fit=crop&q=80',
-    active: true,
-  },
-];
-
-export const INITIAL_PRODUCTS: Omit<Product, 'id'>[] = [
-  {
-    name: 'Royal Cleopatra Renewal Serum 30ml',
-    nameAr: 'سيروم رويال كليوباترا لتجديد البشرة 30 مل',
-    description:
-      'Signature NEVERA formulation with concentrated hyaluronic acid, Egyptian blue lotus extract, and copper peptides for radiant, lifted skin.',
-    descriptionAr:
-      'تركيبة نيفيرا الفاخرة بحمض الهيالورونيك المركز وخلاصة اللوتس الأزرق المصري وببتيدات النحاس لنضارة مشدودة ومشرقة.',
-    price: 850,
-    originalPrice: 1050,
-    images: [
-      'https://images.unsplash.com/photo-1620916566398-39f1143ab7be?w=800&auto=format&fit=crop&q=80',
-      'https://images.unsplash.com/photo-1608248597359-52e8d3568c07?w=800&auto=format&fit=crop&q=80',
-    ],
-    categoryId: 'cat_serums',
-    brandId: 'brand_nevera',
-    stock: 45,
-    featured: true,
-    active: true,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  },
-  {
-    name: 'Velvet Burgundy Barrier Cream 50ml',
-    nameAr: 'كريم نيفيرا المخملي لترميم حاجز البشرة 50 مل',
-    description:
-      'Enriched with 5 essential ceramides, squalane, and soothing damask rose water. Deeply repairs moisture barrier while leaving a silky satin finish.',
-    descriptionAr:
-      'غني بـ 5 سيراميدات أساسية، والسكوالين، وماء الورد الجوري. يرمم حاجز الرطوبة ويمنح لمسة مخملية ناعمة.',
-    price: 620,
-    originalPrice: 750,
-    images: [
-      'https://images.unsplash.com/photo-1598440947619-2c35fc9aa908?w=800&auto=format&fit=crop&q=80',
-    ],
-    categoryId: 'cat_moisturizers',
-    brandId: 'brand_nevera',
-    stock: 60,
-    featured: true,
-    active: true,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  },
-  {
-    name: 'Pure Radiance Gentle Foaming Cleanser 200ml',
-    nameAr: 'غسول بيور راديانس الرغوي اللطيف 200 مل',
-    description:
-      'pH 5.5 balanced clinical cleanser with niacinamide and chamomile. Dissolves impurities without stripping natural hydration.',
-    descriptionAr:
-      'غسول طبي متوازن الحموضة برغوة غنية مع النياسيناميد والبابونج. يزيل الشوائب بلطف دون تجفيف البشرة.',
-    price: 390,
-    originalPrice: 480,
-    images: [
-      'https://images.unsplash.com/photo-1556228720-195a672e8a03?w=800&auto=format&fit=crop&q=80',
-    ],
-    categoryId: 'cat_cleansers',
-    brandId: 'brand_laroche',
-    stock: 35,
-    featured: true,
-    active: true,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  },
-  {
-    name: 'Mineral Silk Fluid Sunscreen SPF 50+ 50ml',
-    nameAr: 'واقي شمس فلود حريري معدني SPF 50+ 50 مل',
-    description:
-      'Ultra-lightweight invisible mineral SPF providing 100% zinc protection against UVA/UVB rays and digital blue light.',
-    descriptionAr:
-      'واقي شمس معدني خفيف وشفاف بنسبة 100% زنك للحماية الفائقة من الأشعة فوق البنفسجية والضوء الأزرق.',
-    price: 520,
-    originalPrice: 590,
-    images: [
-      'https://images.unsplash.com/photo-1598440947619-2c35fc9aa908?w=800&auto=format&fit=crop&q=80',
-    ],
-    categoryId: 'cat_sun',
-    brandId: 'brand_laroche',
-    stock: 80,
-    featured: true,
-    active: true,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  },
-  {
-    name: 'Advanced B5 Hyaluronic Recovery Booster 30ml',
-    nameAr: 'معزز النضارة والترطيب المكثف B5 30 مل',
-    description:
-      'Pure pro-vitamin B5 and multi-molecular weight hyaluronic acid to immediately plump and soothe dehydrated skin.',
-    descriptionAr:
-      'برو فيتامين B5 النقي مع حمض الهيالورونيك متعدد الأوزان الجزيئية لامتلاء فوري وترطيب عميق للبشرة المرهقة.',
-    price: 780,
-    originalPrice: 920,
-    images: [
-      'https://images.unsplash.com/photo-1620916566398-39f1143ab7be?w=800&auto=format&fit=crop&q=80',
-    ],
-    categoryId: 'cat_serums',
-    brandId: 'brand_skinceuticals',
-    stock: 22,
-    featured: false,
-    active: true,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  },
-  {
-    name: 'Ceramide Peptide Restorative Night Elixir 50ml',
-    nameAr: 'إكسير الترميم الليلي بالسيراميد والببتيدات 50 مل',
-    description:
-      'Overnight cellular renewal treatment that targets fine lines and loss of firmness during the skin peak recovery cycle.',
-    descriptionAr:
-      'علاج ليلي مكثف لتحفيز تجدد خلايا البشرة ومحاربة علامات التقدم بالسن أثناء دورة النوم.',
-    price: 940,
-    originalPrice: 1100,
-    images: [
-      'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=800&auto=format&fit=crop&q=80',
-    ],
-    categoryId: 'cat_moisturizers',
-    brandId: 'brand_nevera',
-    stock: 18,
-    featured: true,
-    active: true,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  },
-  {
-    name: 'Exfoliating Clarifying BHA Toner 150ml',
-    nameAr: 'تونر التقشير الطبي اللطيف بأحماض BHA 150 مل',
-    description:
-      '2% Salicylic Acid and green tea leaf extract toner to refine pores, prevent blemishes, and smooth texture.',
-    descriptionAr:
-      'تونر علاجي بـ 2% حمض الساليسيليك والشاي الأخضر لتنقية المسام وتنعيم ملمس البشرة والحد من الحبوب.',
-    price: 430,
-    originalPrice: 510,
-    images: [
-      'https://images.unsplash.com/photo-1608248597359-52e8d3568c07?w=800&auto=format&fit=crop&q=80',
-    ],
-    categoryId: 'cat_cleansers',
-    brandId: 'brand_cerave',
-    stock: 50,
-    featured: false,
-    active: true,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  },
-  {
-    name: 'Peptide Dense Fortifying Hair Serum 60ml',
-    nameAr: 'سيروم الببتيد المكثف لتقوية بصيلات الشعر 60 مل',
-    description:
-      'Clinical scalp treatment infused with Redensyl and biotin peptides to visibly increase hair density and reduce fallout.',
-    descriptionAr:
-      'علاج طبي للفروة معزز بريدينسيل وببتيدات البيوتين لزيادة كثافة الشعر والحد من التساقط بفاعلية.',
-    price: 680,
-    originalPrice: 820,
-    images: [
-      'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=800&auto=format&fit=crop&q=80',
-    ],
-    categoryId: 'cat_haircare',
-    brandId: 'brand_vichy',
-    stock: 30,
-    featured: true,
-    active: true,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  },
-];
 
 export { freshCatalogIndex as readActiveProducts } from './catalog';
 
 const reading = new Map<string, Promise<Product | null>>();
 
 export function readStoreProduct(id: string): Promise<Product | null> {
+  if (!id || id.includes('/') || id === '.' || id === '..') return Promise.resolve(null);
   const existing = reading.get(id);
   if (existing) return existing;
-  const request = getDoc(doc(db, 'products', id))
-    .then(snap => snap.exists() ? { ...snap.data(), id: snap.id } as Product : null)
+  const request = getDocFromServer(doc(db, 'products', id))
+    .then(snap => {
+      const product = snap.data() as Product | undefined;
+      return product?.active === true ? { ...product, id: snap.id } : null;
+    })
+    .catch((error: unknown) => {
+      // Public rules deliberately make hidden and missing products indistinguishable.
+      if ((error as { code?: string })?.code === 'permission-denied') return null;
+      throw error;
+    })
     .finally(() => reading.delete(id));
   reading.set(id, request);
   return request;
@@ -297,9 +45,8 @@ export async function recoverProductImage(image: HTMLImageElement, id: string) {
   if (!src?.startsWith('/api/product-thumb?') || image.dataset.failedPreview === src) return;
   image.dataset.failedPreview = src;
   const product = await readStoreProduct(id).catch(() => null);
-  const original = product?.thumbnail || product?.images?.[0];
-  if (image.isConnected && image.getAttribute('src') === src && product?.active &&
-      original && /^(data:image\/(?:jpe?g|png|webp);base64,|https:\/\/)/i.test(original)) {
+  const original = safeImageSrc(product?.thumbnail) || safeImageSrc(product?.images?.[0]);
+  if (image.isConnected && image.getAttribute('src') === src && product?.active && original) {
     image.src = original;
   }
 }
@@ -307,33 +54,22 @@ export async function recoverProductImage(image: HTMLImageElement, id: string) {
 export async function getProduct(id: string): Promise<Product | null> {
   try {
     return await readStoreProduct(id);
-  } catch (err) {
-    console.error('Error getting product from Firestore:', err);
+  } catch {
+    return null;
   }
-  return null;
 }
 
 export const publicCategories = () => cachedCatalog('categories', getCategories);
 export const publicBrands = () => cachedCatalog('brands', getBrands);
 
 export async function getCategories(): Promise<Category[]> {
-  try {
-    const snap = await getDocs(query(collection(db, 'categories'), where('active', '==', true)));
-    return snap.docs.map((d) => ({ ...d.data(), id: d.id }) as Category);
-  } catch (err) {
-    console.error('Error getting categories:', err);
-  }
-  return [];
+  const snap = await getDocsFromServer(query(collection(db, 'categories'), where('active', '==', true)));
+  return snap.docs.map((d) => ({ ...d.data(), id: d.id }) as Category);
 }
 
 export async function getBrands(): Promise<Brand[]> {
-  try {
-    const snap = await getDocs(query(collection(db, 'brands'), where('active', '==', true)));
-    return snap.docs.map((d) => ({ ...d.data(), id: d.id }) as Brand);
-  } catch (err) {
-    console.error('Error getting brands:', err);
-  }
-  return [];
+  const snap = await getDocsFromServer(query(collection(db, 'brands'), where('active', '==', true)));
+  return snap.docs.map((d) => ({ ...d.data(), id: d.id }) as Brand);
 }
 
 async function withThumbnail(images?: string[]) {
@@ -345,37 +81,42 @@ async function withThumbnail(images?: string[]) {
 export async function createProduct(data: Omit<Product, 'id'>): Promise<string> {
   const colRef = collection(db, 'products');
   const newDoc = doc(colRef);
-  await setDoc(newDoc, {
+  const thumbnail = await withThumbnail(data.images);
+  await auditedWrite('product.create', newDoc.id, batch => batch.set(newDoc, {
     ...data,
-    ...await withThumbnail(data.images),
+    ...thumbnail,
     id: newDoc.id,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
-  });
+  }));
   invalidateCatalog();
   return newDoc.id;
 }
 
-export async function updateProduct(id: string, data: Partial<Product>): Promise<void> {
+export async function updateProduct(id: string, data: Partial<Product>, previous: Pick<Product, 'price' | 'stock'>): Promise<void> {
   const docRef = doc(db, 'products', id);
-  await updateDoc(docRef, {
-    ...data,
-    ...await withThumbnail(data.images),
-    updatedAt: serverTimestamp(),
+  const thumbnail = await withThumbnail(data.images);
+  await runTransaction(db, async tx => {
+    const current = (await tx.get(docRef)).data();
+    if (current?.stock !== previous.stock || current?.price !== previous.price) throw new Error('changed');
+    tx.update(docRef, { ...data, ...thumbnail, id, updatedAt: serverTimestamp() });
+    logAdminAction(tx, 'product.update', id);
   });
   invalidateCatalog();
 }
 
 export async function deleteProduct(id: string): Promise<void> {
-  await deleteDoc(doc(db, 'products', id));
+  await auditedWrite('product.delete', id, batch => batch.delete(doc(db, 'products', id)));
   invalidateCatalog();
 }
 
-export async function updateStock(productId: string, newStock: number): Promise<void> {
+export async function updateStock(productId: string, newStock: number, previous: number): Promise<void> {
+  if (!Number.isSafeInteger(newStock) || newStock < 0) throw new Error('Invalid stock quantity');
   const docRef = doc(db, 'products', productId);
-  await updateDoc(docRef, {
-    stock: Math.max(0, newStock),
-    updatedAt: serverTimestamp(),
+  await runTransaction(db, async tx => {
+    if ((await tx.get(docRef)).data()?.stock !== previous) throw new Error('changed');
+    tx.update(docRef, { stock: newStock, updatedAt: serverTimestamp() });
+    logAdminAction(tx, 'stock.update', productId);
   });
   invalidateCatalog();
 }

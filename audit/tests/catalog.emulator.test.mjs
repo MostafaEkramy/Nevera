@@ -14,6 +14,8 @@ test('bounded public catalog, pagination, full search, detail, caching and inval
   const vite = await appModules(t, app, 'demo-admin');
   const catalog = await vite.ssrLoadModule('/src/services/catalog.ts');
   const products = await vite.ssrLoadModule('/src/services/products.ts');
+  assert.equal(await catalog.catalogPriceRange({ products: [], total: 0 }), null);
+  assert.equal(await products.readStoreProduct('bad/path'), null);
   const batch = writeBatch(db);
   const id = n => String(n).padStart(20, '0');
   const gallery = 'data:image/jpeg;base64,' + 'a'.repeat(84000);
@@ -54,6 +56,18 @@ test('bounded public catalog, pagination, full search, detail, caching and inval
   assert.equal(first.total, 28);
   assert.equal(first.products.length, 12);
   assert.equal(first.products.filter(p => p.featured).length, 7);
+  const beforeRange = calls.length;
+  assert.deepEqual(await catalog.catalogPriceRange(first), { min: 172, max: 199 });
+  assert.deepEqual(await catalog.catalogPriceRange(first), { min: 172, max: 199 });
+  assert.equal(calls.length, beforeRange + 2);
+  for (const query of calls.slice(beforeRange)) {
+    assert.equal(query.limit, 1);
+    assert.deepEqual(query.select.fields, [{ fieldPath: 'price' }]);
+  }
+  assert.deepEqual(await catalog.catalogPriceRange({ products: first.products.slice(0, 1), total: 1 }), {
+    min: first.products[0].price, max: first.products[0].price,
+  });
+  assert.equal(calls.length, beforeRange + 2);
   const second = await catalog.storePage({}, first.next);
   const third = await catalog.storePage({}, second.next);
   assert.equal(second.products.length, 12);
@@ -73,7 +87,10 @@ test('bounded public catalog, pagination, full search, detail, caching and inval
   assert.equal(calls.length, count);
   assert.ok(!calls.at(-1).select.fields.some(f => f.fieldPath === 'thumbnail'));
   assert.equal((await products.readStoreProduct(id(4))).images[0], gallery);
-  await products.updateStock(id(4), 2);
+  assert.equal(await products.readStoreProduct(id(0)), null);
+  assert.equal((await catalog.storePage({ maxPrice: 0 })).total, 0);
+  await products.updateStock(id(4), 2, 4);
+  await assert.rejects(products.updateStock(id(4), 8, 4), /changed/);
   assert.equal((await catalog.homeProducts())[0].stock, 2);
   assert.ok(calls.length > count);
 });
