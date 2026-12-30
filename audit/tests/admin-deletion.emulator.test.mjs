@@ -68,7 +68,7 @@ async function seedOrder(userId, productId, status, embeddedId) {
   return id;
 }
 
-test('only admins can delete any order status, without changing inventory or a different order', async t => {
+test('only admins can delete an order, releasing only its outstanding reservation', async t => {
   const admin = await client(t);
   const owner = await client(t, 'customer');
   const other = await client(t, 'customer');
@@ -85,6 +85,7 @@ test('only admins can delete any order status, without changing inventory or a d
   const kept = doc(admin.db, 'orders', keep);
   const original = (await getDocFromServer(kept)).data();
   const statuses = ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'];
+  let expectedStock = 8;
   for (const status of statuses) {
     const id = await seedOrder(owner.uid, product.id, status, status === 'pending' ? keep : undefined);
     const ref = doc(admin.db, 'orders', id);
@@ -112,7 +113,10 @@ test('only admins can delete any order status, without changing inventory or a d
       }));
       assert.equal(await exists(ref), true);
     }
-    assert.equal(await api.deleteOrder(row), 'deleted');
+    // Legacy rows can lack a checkout fingerprint. Always use the stored
+    // quantity even when the screen shows a stale or altered item list.
+    assert.equal(await api.deleteOrder({ ...row, items: [] }), 'deleted');
+    if (status !== 'delivered' && status !== 'cancelled') expectedStock += 2;
     assert.equal(await exists(ref), false);
     const event = await checkAudit(admin, 'order-delete-' + id, 'order.delete', id);
     if (status === 'pending') {
@@ -125,10 +129,12 @@ test('only admins can delete any order status, without changing inventory or a d
     assert.equal((await api.getAllOrders()).some(order => order.id === id), false);
     assert.deepEqual(await customer.getUserOrders(owner.uid), []);
     assert.deepEqual((await getDocFromServer(kept)).data(), original);
-    assert.equal((await getDocFromServer(product)).data().stock, 8);
+    assert.equal((await getDocFromServer(product)).data().stock, expectedStock);
   }
   await deleteDoc(product);
-  assert.equal(await api.deleteOrder(await api.getOrder(keep)), 'deleted');
+  assert.equal(await api.deleteOrder(await api.getOrder(keep)), 'missingProducts');
+  assert.equal(await exists(product), false);
+  assert.equal(await exists(kept), false);
 });
 
 test('deletion requires fresh confirmation after a status change and only one concurrent delete wins', async t => {
@@ -136,7 +142,9 @@ test('deletion requires fresh confirmation after a status change and only one co
   const second = await client(t);
   const a = await first.service('orders');
   const b = await second.service('orders');
-  const id = await seedOrder(randomUUID(), randomUUID(), 'pending');
+  const product = doc(first.db, 'products', randomUUID());
+  await setDoc(product, { active: true, stock: 0 });
+  const id = await seedOrder(randomUUID(), product.id, 'pending');
   const ref = doc(first.db, 'orders', id);
   const stale = await a.getOrder(id);
   await denied(updateDoc(ref, { status: 'confirmed', updatedAt: serverTimestamp() }));
@@ -151,6 +159,7 @@ test('deletion requires fresh confirmation after a status change and only one co
   await checkAudit(outcomes[0] === 'deleted' ? first : second, 'order-delete-' + id, 'order.delete', id);
   assert.equal(await exists(ref), false);
   assert.equal(await a.deleteOrder(current), 'missing');
+  assert.equal((await getDocFromServer(product)).get('stock'), 2);
 });
 
 test('admin management protects the primary address, admin rows and the acting account before any delete', async t => {

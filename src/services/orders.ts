@@ -1,4 +1,4 @@
-import { collection, doc, getDocFromServer, getDocsFromServer, query, where, orderBy, runTransaction, serverTimestamp, Timestamp, type DocumentSnapshot } from 'firebase/firestore';
+import { collection, doc, getDocFromServer, getDocsFromServer, query, where, orderBy, runTransaction, serverTimestamp, Timestamp, type DocumentSnapshot, type Transaction } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import { appCheckHeaders } from './appCheck';
 import { logAdminAction } from './audit';
@@ -67,29 +67,76 @@ export async function getAllOrders(statusFilter?: OrderStatus): Promise<Order[]>
   return snap.docs.map(toOrder).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
-export async function updateOrderStatus(orderId: string, status: OrderStatus, expected?: OrderStatus): Promise<void> {
-  const ref = doc(db, 'orders', orderId);
-  await runTransaction(db, async tx => {
-    const current = (await tx.get(ref)).data()?.status as OrderStatus;
-    if ((expected && expected !== current) || !nextStatuses[current]?.includes(status)) throw new Error('changed');
-    tx.update(ref, { status, updatedAt: serverTimestamp() });
-    logAdminAction(tx, 'order.status', orderId, status);
-  });
+// A cancelled order has already released its reservation. Delivered goods
+// belong to the customer even if an admin removes the historical record.
+export function hasReservedStock(status: OrderStatus) {
+  return nextStatuses[status]?.includes('cancelled') === true;
 }
 
-// Deleting a record never implies a refund, a shipment recall or a stock adjustment.
-export async function deleteOrder(order: Order): Promise<'deleted' | 'missing' | 'changed'> {
+// Use only the transaction's order snapshot. A retry rechecks the order and
+// stock together, so a stale screen cannot credit the same units twice.
+async function releaseStock(tx: Transaction, order: Order) {
+  if (!hasReservedStock(order.status)) return 'unchanged';
+  const quantities = new Map<string, number>();
+  if (!Array.isArray(order.items) || !order.items.length || order.items.length > 50) {
+    throw new Error('invalid-inventory');
+  }
+  for (const line of order.items) {
+    const id = line?.productId;
+    if (typeof id !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(id) ||
+        !Number.isSafeInteger(line.quantity) || line.quantity <= 0) throw new Error('invalid-inventory');
+    quantities.set(id, (quantities.get(id) ?? 0) + line.quantity);
+  }
+
+  // Finish every read before the first write. Never recreate a removed SKU.
+  const products = await Promise.all([...quantities.keys()].map(id => tx.get(doc(db, 'products', id))));
+  let missing = false;
+  for (const product of products) {
+    if (!product.exists()) {
+      missing = true;
+      continue;
+    }
+    const stock = product.get('stock');
+    const restored = stock + quantities.get(product.id)!;
+    if (!Number.isSafeInteger(stock) || stock < 0 || !Number.isSafeInteger(restored)) {
+      throw new Error('invalid-inventory');
+    }
+    tx.update(product.ref, { stock: restored, updatedAt: serverTimestamp() });
+  }
+  return missing ? 'missingProducts' : 'restocked';
+}
+
+export async function updateOrderStatus(orderId: string, status: OrderStatus, expected?: OrderStatus) {
+  const ref = doc(db, 'orders', orderId);
+  const result = await runTransaction(db, async tx => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) throw new Error('changed');
+    const current = toOrder(snap);
+    if ((expected && expected !== current.status) || !nextStatuses[current.status]?.includes(status)) throw new Error('changed');
+    const stock = status === 'cancelled' ? await releaseStock(tx, current) : 'unchanged';
+    tx.update(ref, { status, updatedAt: serverTimestamp() });
+    logAdminAction(tx, 'order.status', orderId, status);
+    return stock;
+  });
+  if (result !== 'unchanged') invalidateCatalog();
+  return result;
+}
+
+type DeleteResult = 'deleted' | 'missingProducts' | 'missing' | 'changed';
+
+export async function deleteOrder(order: Order): Promise<DeleteResult> {
   if (!order.id || order.id.includes('/')) throw new Error('Invalid order identifier');
   const ref = doc(db, 'orders', order.id);
-  return runTransaction<'deleted' | 'missing' | 'changed'>(db, async tx => {
+  const outcome = await runTransaction<DeleteResult>(db, async tx => {
     const snap = await tx.get(ref);
     if (!snap.exists()) return 'missing';
     const current = toOrder(snap);
     if (current.userId !== order.userId || current.status !== order.status || current.total !== order.total ||
         current.createdAt !== order.createdAt || current.updatedAt !== order.updatedAt) return 'changed';
+    const stock = await releaseStock(tx, current);
     tx.delete(ref);
     logAdminAction(tx, 'order.delete', order.id);
-    return 'deleted';
+    return stock === 'missingProducts' ? 'missingProducts' : 'deleted';
   }).catch(async error => {
     // Rules can reject the second immutable event before Firestore retries a
     // simultaneous delete. Only an authorized server read can settle this case.
@@ -97,4 +144,6 @@ export async function deleteOrder(order: Order): Promise<'deleted' | 'missing' |
     if ((await getDocFromServer(ref)).exists()) throw error;
     return 'missing' as const;
   });
+  if (outcome === 'deleted' || outcome === 'missingProducts') invalidateCatalog();
+  return outcome;
 }

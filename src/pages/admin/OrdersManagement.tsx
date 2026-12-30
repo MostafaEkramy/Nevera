@@ -2,7 +2,7 @@ import { westernDigits } from '@/utils/digits';
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Eye, Trash2 } from 'lucide-react';
-import { deleteOrder, getAllOrders, nextStatuses, updateOrderStatus } from '@/services/orders';
+import { deleteOrder, getAllOrders, hasReservedStock, nextStatuses, updateOrderStatus } from '@/services/orders';
 import type { Order, OrderStatus } from '@/types';
 import { ORDER_STATUSES } from '@/utils/constants';
 import { formatPrice } from '@/utils/helpers';
@@ -14,6 +14,16 @@ import { safeImageSrc } from '@/utils/safeImage';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import toast from 'react-hot-toast';
+
+function StockNotice({ status }: { status: OrderStatus }) {
+  const { t } = useTranslation();
+  return (
+    <span className="mt-2 block text-sm font-semibold text-[var(--text-primary)]" role="status">
+      {status === 'shipped' && <span className="block">{t('admin.orders.shippedWarning')}</span>}
+      {hasReservedStock(status) ? t('admin.orders.restoreStock') : t('admin.orders.keepStock')}
+    </span>
+  );
+}
 
 export const OrdersManagement: React.FC = () => {
   const { t } = useTranslation();
@@ -52,12 +62,14 @@ export const OrdersManagement: React.FC = () => {
     locked.current = true;
     setBusy(true);
     try {
-      await updateOrderStatus(selectedOrder.id, newStatus, selectedOrder.status);
-      toast.success(t('toast.orderStatusUpdated'));
+      const outcome = await updateOrderStatus(selectedOrder.id, newStatus, selectedOrder.status);
+      if (outcome === 'missingProducts') toast(t('admin.orders.cancelMissing'), { duration: 6500 });
+      else toast.success(outcome === 'restocked' ? t('admin.orders.cancelRestored') : t('toast.orderStatusUpdated'));
       setSelectedOrder(null);
       setRefresh(n => n + 1);
-    } catch {
-      toast.error(t('common.errorMessage'));
+    } catch (error) {
+      toast.error(error instanceof Error && error.message === 'invalid-inventory'
+        ? t('admin.orders.invalidStock') : t('common.errorMessage'));
       setSelectedOrder(null);
       setRefresh(n => n + 1);
     } finally {
@@ -74,10 +86,13 @@ export const OrdersManagement: React.FC = () => {
       const outcome = await deleteOrder(deleteTarget);
       if (outcome === 'changed') setRefresh(n => n + 1);
       else setOrders(rows => rows.filter(row => row.id !== deleteTarget.id));
-      if (outcome === 'deleted') toast.success(t('admin.orders.deleted'));
+      if (outcome === 'deleted') toast.success(hasReservedStock(deleteTarget.status)
+        ? t('admin.orders.deleteRestored') : t('admin.orders.deleted'));
+      else if (outcome === 'missingProducts') toast(t('admin.orders.deleteMissing'), { duration: 6500 });
       else toast(t('admin.orders.' + outcome));
-    } catch {
-      toast.error(t('admin.orders.failed'));
+    } catch (error) {
+      toast.error(error instanceof Error && error.message === 'invalid-inventory'
+        ? t('admin.orders.invalidStock') : t('admin.orders.failed'));
       setRefresh(n => n + 1);
     } finally {
       setDeleteTarget(null);
@@ -222,6 +237,7 @@ export const OrdersManagement: React.FC = () => {
               <bdi>{deleteTarget.customerInfo?.fullName}</bdi> · <bdi>{formatPrice(deleteTarget.total, language)}</bdi> · {t('orderStatuses.' + deleteTarget.status)}
             </span>
             {t('admin.orders.deleteBody')}
+            <StockNotice status={deleteTarget.status} />
           </>}
           confirmLabel={t('common.delete')}
           onClose={() => { if (!locked.current) { setDeleteTarget(null); trigger.current?.focus(); } }}
@@ -264,6 +280,10 @@ export const OrdersManagement: React.FC = () => {
                 </Button>
               </div>
             </div>
+
+            {newStatus === 'cancelled' && selectedOrder.status !== 'cancelled' && (
+              <StockNotice status={selectedOrder.status} />
+            )}
 
             {/* Customer Details */}
             <div className="grid grid-cols-2 gap-4 text-xs">

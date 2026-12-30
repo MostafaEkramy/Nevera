@@ -8,7 +8,11 @@
 
 In **Admin → Orders**, the trash button sits to the right of Manage for every status, including pending and cancelled. The bilingual dialog identifies the order, customer, total and status, explains permanence, defaults to Cancel, supports Escape and restores focus. Submission locks while pending. A transaction rechecks the owner, timestamps, amount and state before deleting the selected order and writing its administrative event. An intervening change requires a fresh review. An already absent order and a write failure give distinct messages.
 
-This permanently removes the order from Firestore and subsequent customer and admin reads. An already open customer page may show its old copy until refreshed. A minimal event with IDs, action and time survives for traceability and to prevent a delayed checkout retry from recreating the order. Preserve that marker while replay protection depends on it. Deletion does **not** issue a refund, recall a shipment, restore stock, contact a payment processor or erase backups. Confirm fulfilment and business record obligations first.
+This permanently removes the order from Firestore and subsequent customer and admin reads. An already open customer page may show its old copy until refreshed. A minimal event with IDs, action and time survives for traceability and to prevent a delayed checkout retry from recreating the order. Preserve that marker while replay protection depends on it. Deletion does **not** issue a refund, recall a shipment, contact a payment processor or erase backups.
+
+### Stock on cancellation and deletion
+
+Cancelling or directly deleting a pending, confirmed, processing or shipped order releases its reserved quantities in the same Firestore transaction as the order change and audit event. For shipped goods, confirm the items have physically returned before proceeding. Deleting a delivered or already cancelled order leaves inventory unchanged. Older cancellations are not backfilled because staff may have adjusted stock manually. Missing products stay deleted and the admin receives a warning. The operation reads the latest stock and writes once per distinct remaining product. No extra background listener or server function is required.
 
 ## Findings before changes
 
@@ -62,7 +66,7 @@ The evidence describes the starting source policy. No production security incide
 ### What the emulator proved
 
 - Guest and unrelated customer reads of orders were denied. Customers could not create orders directly, edit role or privilege flags, set stock, price, total, discount, ownership, payment or shipment state, or delete the order. Duplicate retries resulted in one reservation. Two requests racing for the final units produced one success. Stale price, rate limit and disabled profile cases were rejected.
-- Only an authorized admin could delete an order in each of the six supported states. Tests checked unchanged inventory, the neighboring order, customer and admin lists, missing records, fresh confirmation after a state change, append-only events and a simultaneous double delete with exactly one winner.
+- Only an authorized admin could delete an order in each of the six supported states. Tests checked stock release by status, cancellation followed by deletion, simultaneous changes, the neighboring order, customer and admin lists, missing records, fresh confirmation after a state change and append-only events.
 - Waiting queue delivery to two pharmacists, a single winner, rejection of unapproved and unassigned access, private intake, cross-account isolation, single rating, report races, doctor assignments and revocation were exercised. Tests denied admin and pharmacist standalone notes, receipt edits and new reports without a receipt. The patient and assigned pharmacist could exchange signaling only during the active session. A session deletion preserved its booking.
 - Contact-only applications stayed pending with no files. Legacy staging, incomplete manifests, owner and admin reads, cross-user paths, oversized or invalid objects, metadata, listing, overwrites and closed consultation paths were checked. The suite also covered account deletion preserving Auth and rejection of protected administrator changes.
 
