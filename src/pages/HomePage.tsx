@@ -4,8 +4,10 @@ import { homeProducts } from '@/services/catalog';
 import HeroSection from '@/components/home/HeroSection';
 import FeaturedProducts from '@/components/home/FeaturedProducts';
 import PopularBrands from '@/components/home/PopularBrands';
-import HowItWorks from '@/components/home/HowItWorks';
-import { CatalogComingSoon, CatalogError, CatalogLoading } from '@/components/store/CatalogState';
+import WhyChooseUs from '@/components/home/WhyChooseUs';
+import SkincareContent from '@/components/home/SkincareContent';
+import CTASection from '@/components/home/CTASection';
+import { CatalogError } from '@/components/store/CatalogState';
 
 export const HomePage: React.FC = () => {
   const [products, setProducts] = useState<Product[] | null>(null);
@@ -20,16 +22,17 @@ export const HomePage: React.FC = () => {
   }, [attempt]);
 
   return (
-    <div>
-      <HeroSection product={products?.[0]} />
-      <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
-        {failed ? <CatalogError retry={() => { setFailed(false); setAttempt(n => n + 1); }} />
-          : !products ? <CatalogLoading />
-          : products.length ? <FeaturedProducts products={products} />
-          : <CatalogComingSoon />}
-      </div>
+    <div className="flex flex-col overflow-hidden">
+      <HeroSection />
       {!!products?.length && <PopularBrands products={products} />}
-      <HowItWorks />
+      {failed ? (
+        <div className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+          <CatalogError retry={() => { setFailed(false); setAttempt(n => n + 1); }} />
+        </div>
+      ) : <FeaturedProducts products={products} />}
+      <WhyChooseUs />
+      <SkincareContent />
+      <CTASection />
     </div>
   );
 };

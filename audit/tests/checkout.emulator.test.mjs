@@ -5,13 +5,53 @@ import { initializeApp, deleteApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { initializeApp as webApp, deleteApp as deleteWeb } from 'firebase/app';
 import { getFirestore as webDb, connectFirestoreEmulator, deleteDoc, updateDoc, getDocFromServer, setDoc, doc, terminate, setLogLevel } from 'firebase/firestore';
-import { localEndpoint } from './firebase-emulator.mjs';
+import { appModules, localEndpoint } from './firebase-emulator.mjs';
 import { placeOrder, validateCheckout } from '../../server/checkout.mjs';
 
 const endpoint = localEndpoint('FIRESTORE_EMULATOR_HOST');
 const projectId = 'demo-nevera-verification';
 setLogLevel('silent');
 const denied = p => assert.rejects(p, { code: 'permission-denied' });
+
+test('checkout → My Orders → admin delete removes the record and a retry cannot recreate it', async t => {
+  const server = initializeApp({ projectId }, randomUUID());
+  const db = getFirestore(server);
+  t.after(async () => { await db.terminate(); await deleteApp(server); });
+  async function orders(sub, admin) {
+    const app = webApp({ projectId, apiKey: 'synthetic' }, randomUUID());
+    const client = webDb(app);
+    connectFirestoreEmulator(client, endpoint.hostname, Number(endpoint.port), { mockUserToken: { sub, admin } });
+    t.after(async () => { await terminate(client); await deleteWeb(app); });
+    const modules = await appModules(t, app, sub);
+    return modules.ssrLoadModule('/src/services/orders.ts');
+  }
+  const uid = randomUUID(), operator = randomUUID(), sku = randomUUID();
+  const customer = await orders(uid, false), admin = await orders(operator, true);
+  const product = db.doc('products/' + sku);
+  await db.doc('users/' + uid).set({ uid, role: 'customer', disabled: false });
+  await product.set({ active: true, price: 12, stock: 1, name: 'Test product' });
+  const request = validateCheckout({
+    requestId: randomUUID(), lines: [{ id: sku, quantity: 1, expectedPrice: 12 }],
+    customerInfo: { fullName: 'Test customer', phone: '00000000000', city: 'Test', address: 'Do not ship' },
+  });
+  const id = await placeOrder(db, uid, request);
+  assert.deepEqual((await customer.getUserOrders(uid)).map(row => row.id), [id]);
+  const order = (await admin.getAllOrders()).find(row => row.id === id);
+  assert.equal(order?.status, 'pending');
+  assert.equal(await admin.deleteOrder(order), 'deleted');
+  assert.equal((await db.doc('orders/' + id).get()).exists, false);
+  assert.deepEqual(await customer.getUserOrders(uid), []);
+  assert.ok(!(await admin.getAllOrders()).some(row => row.id === id));
+  const audit = (await db.doc('adminEvents/order-delete-' + id).get()).data();
+  assert.equal(audit.actor, operator);
+  assert.equal(audit.action, 'order.delete');
+  assert.equal((await product.get()).get('stock'), 0);
+  // Ensure the replay is refused even with sufficient stock.
+  await product.update({ stock: 1 });
+  await assert.rejects(placeOrder(db, uid, request), { status: 409 });
+  assert.equal((await product.get()).get('stock'), 1);
+  assert.equal((await db.doc('orders/' + id).get()).exists, false);
+});
 
 test('server checkout is atomic, repriced, repeatable and bounded. Web clients cannot modify stock or finance fields', async t => {
   const app = initializeApp({ projectId }, randomUUID());

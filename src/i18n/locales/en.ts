@@ -28,22 +28,44 @@ const en = {
 
   home: {
     hero: {
-      title: 'Skincare choices made simpler',
-      subtitle: 'Wondering how to choose a product or use it in your routine? Talk through your questions with a pharmacist on a voice call.',
-      cta: 'Visit the store',
-      consultCta: 'Ask a pharmacist',
+      title: 'Discover Your Perfect Beauty Ritual',
+      subtitle: 'Premium cosmetics and expert pharmacist consultations, delivered to your door',
+      cta: 'Explore Store',
+      consultCta: 'Book a Consultation',
     },
     features: {
-      expertConsultations: { title: 'Pharmacist consultations' },
-      premiumProducts: {
-        title: 'Explore the collection',
-        desc: 'Check product details and quantities before ordering.',
+      title: 'Why Choose NEVERA',
+      expertConsultations: {
+        title: 'Expert Consultations',
+        desc: 'Talk to a pharmacist about your skincare questions in a live audio consultation with an interactive 3D pharmacist avatar.',
       },
-      secureShipping: { title: 'Delivery' },
-      trustedPlatform: { desc: 'Track your order in your account.' },
+      premiumProducts: {
+        title: 'Premium Products',
+        desc: 'Curated selection of high-quality cosmetics and skincare products from trusted brands',
+      },
+      personalizedCare: {
+        title: 'Personalized Care',
+        desc: 'Get advice on choosing and using products that suit your skin.',
+      },
+      secureShipping: { title: 'Delivery', desc: 'Choose a delivery address and follow your order from your account.' },
+      bilingualSupport: { title: 'Bilingual Support', desc: 'Browse and order in English or Arabic.' },
+      trustedPlatform: { title: 'Order Tracking', desc: 'Find order details and status updates in My Orders.' },
     },
     howItWorks: { title: 'How it works' },
-    brands: { title: 'Brands in this collection' },
+    brands: { title: 'Our Trusted Brands' },
+    cta: {
+      title: 'Ready to Transform Your Skincare?',
+      subtitle: 'Explore the collection or ask a pharmacist where to start.',
+      button: 'Get Started Today',
+    },
+    skincareContent: {
+      title: 'Skincare Tips & Insights',
+      tips: [
+        { title: 'Know Your Skin Type', desc: 'Ask a pharmacist how to choose products for your skin type.' },
+        { title: 'Consistency Is Key', desc: 'Start with a few simple steps that fit into your day.' },
+        { title: 'Sun Protection Matters', desc: 'Check your sunscreen label for application and reapplication instructions.' },
+      ],
+    },
   },
 
   store: {
@@ -649,7 +671,13 @@ const en = {
   },
 
   shopUI: {
-    hero: "Skincare & beauty",
+    hero: "NEVERA • Clinical Haute Beauty",
+    voice: "Audio",
+    pharmacists: "Pharmacist consultations",
+    curated: "Curated",
+    formulas: "Beauty products",
+    bilingual: "Bilingual",
+    languages: "English & العربية",
     store: "Beauty & personal care",
     consult: "Human Certified Skincare Consultations",
     cartReview: "Review your selected beauty items before continuing to delivery",
@@ -695,6 +723,10 @@ const en = {
   },
 
   storefront: {
+    collection: "Curated Haute Line",
+    standard: "The NEVERA Standard",
+    approach: "Where clinical pharmacology meets timeless Egyptian skincare",
+    clinical: "Clinical Insights",
     show: "Show password",
     hide: "Hide password",
     checkoutLogin: "Please sign in to continue to checkout. Your cart is saved.",
